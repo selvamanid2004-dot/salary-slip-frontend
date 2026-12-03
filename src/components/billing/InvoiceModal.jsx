@@ -11,6 +11,7 @@ import {
   Save,
   FileText,
   Building,
+  Package,
   User,
   CreditCard,
   Percent,
@@ -83,6 +84,61 @@ const DEFAULT_IT_SERVICES = [
   }
 ];
 
+const DEFAULT_PRODUCTS = [
+  {
+    title: 'Software License (Annual)',
+    sac_code: '997331',
+    description: 'Annual commercial software subscription and usage license.'
+  },
+  {
+    title: 'Domain Name Registration',
+    sac_code: '998319',
+    description: 'Domain name registration, DNS configuration, and annual renewal.'
+  },
+  {
+    title: 'SSL Security Certificate',
+    sac_code: '998319',
+    description: 'DV/OV/EV SSL/TLS encryption certificate installation and renewal.'
+  },
+  {
+    title: 'Cloud Web Hosting Plan',
+    sac_code: '998315',
+    description: 'Managed cloud hosting environment with SSL, automated backups, and monitoring.'
+  },
+  {
+    title: 'Business Email Suite',
+    sac_code: '998315',
+    description: 'Professional custom-domain business email accounts and collaboration suite.'
+  },
+  {
+    title: 'Enterprise Workstation / Laptop',
+    sac_code: '8471',
+    description: 'Business-grade laptop/desktop hardware unit with OS setup.'
+  },
+  {
+    title: 'Networking Router / Firewall',
+    sac_code: '8517',
+    description: 'Enterprise-grade router, switch, or hardware firewall appliance.'
+  },
+  {
+    title: 'Biometric Attendance Device',
+    sac_code: '8543',
+    description: 'Fingerprint / face recognition attendance and access control terminal.'
+  },
+  {
+    title: 'POS Billing Terminal',
+    sac_code: '8470',
+    description: 'Point-of-sale billing terminal and thermal receipt printer hardware.'
+  },
+  {
+    title: 'Antivirus & Endpoint Security',
+    sac_code: '8523',
+    description: 'Managed endpoint security and threat protection license.'
+  }
+];
+
+const CUSTOM_ENTRY_VALUE = '__custom__';
+
 export default function InvoiceModal({
   isOpen,
   onClose,
@@ -109,18 +165,22 @@ export default function InvoiceModal({
   const [clientPincode, setClientPincode] = useState('');
   const [clientGstin, setClientGstin] = useState('');
 
-  // Service Line Items (starts with 1 blank unselected item, ₹0.00)
-  const createBlankItem = (gstMode = true) => ({
+  // Service & Product Line Items
+  const createBlankItem = (itemType = 'service', gstMode = true) => ({
     id: Date.now() + Math.random(),
+    item_type: itemType,
     service_title: '',
+    is_custom: false,
     description: '',
-    sac_code: gstMode ? '998314' : '',
+    sac_code: gstMode && itemType === 'service' ? '998314' : '',
+    unit: itemType === 'product' ? 'Unit' : 'Project',
     qty: 1,
     rate: '',
     amount: 0
   });
 
-  const [items, setItems] = useState(() => [createBlankItem(true)]);
+  const [serviceItems, setServiceItems] = useState(() => [createBlankItem('service', true)]);
+  const [productItems, setProductItems] = useState([]);
 
   // Tax & Discount Details
   const [taxType, setTaxType] = useState('cgst_sgst'); // 'cgst_sgst' or 'igst'
@@ -149,9 +209,11 @@ export default function InvoiceModal({
   }, [isOpen, editingInvoice, initialDocType]);
 
   const loadInitialData = async () => {
+    let activeCatalog = DEFAULT_IT_SERVICES;
     try {
       const catalog = await invoiceService.getCatalog().catch(() => null);
       if (catalog && catalog.length > 0) {
+        activeCatalog = catalog;
         setServiceCatalog(catalog);
       }
     } catch {
@@ -185,13 +247,33 @@ export default function InvoiceModal({
           parsedItems = [];
         }
       }
-      setItems(parsedItems.length > 0 ? parsedItems.map((it, idx) => ({
-        ...it,
-        id: it.id || idx + 1,
-        qty: it.qty ?? 1,
-        rate: it.rate ?? 0,
-        amount: Math.round((parseFloat(it.qty ?? 1) || 0) * (parseFloat(it.rate ?? 0) || 0) * 100) / 100
-      })) : []);
+
+      const mapLoadedItem = (it, idx, itemType, catalogList) => {
+        const title = (it.service_title || it.title || it.product_name || '').trim();
+        const isPreset = Boolean(title && catalogList.some(c => c.title === title));
+        const qty = it.qty ?? 1;
+        const rate = it.rate ?? 0;
+        return {
+          ...it,
+          id: it.id || `${itemType}-${idx + 1}`,
+          item_type: itemType,
+          service_title: title,
+          is_custom: Boolean(title && !isPreset),
+          qty,
+          rate,
+          amount: Math.round((parseFloat(qty) || 0) * (parseFloat(rate) || 0) * 100) / 100
+        };
+      };
+
+      const loadedServices = parsedItems
+        .filter(it => it.item_type !== 'product')
+        .map((it, idx) => mapLoadedItem(it, idx, 'service', activeCatalog));
+      const loadedProducts = parsedItems
+        .filter(it => it.item_type === 'product')
+        .map((it, idx) => mapLoadedItem(it, idx, 'product', DEFAULT_PRODUCTS));
+
+      setServiceItems(loadedServices);
+      setProductItems(loadedProducts);
 
       setTaxType(editingInvoice.tax_type === 'igst' ? 'igst' : 'cgst_sgst');
       const parsedEditGst = parseFloat(editingInvoice.gst_rate);
@@ -229,7 +311,8 @@ export default function InvoiceModal({
       setClientPincode('');
       setClientGstin('');
 
-      setItems([createBlankItem(true)]);
+      setServiceItems([createBlankItem('service', true)]);
+      setProductItems([]);
 
       setTaxType('cgst_sgst');
       setGstRate(18);
@@ -269,9 +352,17 @@ export default function InvoiceModal({
     }
   };
 
-  // Item management
-  const handleItemChange = (index, field, value) => {
-    setItems(prev => {
+  // Unified Service & Product item management
+  const updateSectionItems = (section, updater) => {
+    if (section === 'product') {
+      setProductItems(updater);
+    } else {
+      setServiceItems(updater);
+    }
+  };
+
+  const handleItemChange = (section, index, field, value) => {
+    updateSectionItems(section, prev => {
       const updated = [...prev];
       const item = { ...updated[index], [field]: value };
 
@@ -286,23 +377,39 @@ export default function InvoiceModal({
     });
   };
 
-  const handleServiceSelect = (index, serviceTitle) => {
-    const selected = serviceCatalog.find(s => s.title === serviceTitle);
-    setItems(prev => {
+  const handleCatalogSelect = (section, index, selectedValue, catalog) => {
+    const isProduct = section === 'product';
+    updateSectionItems(section, prev => {
       const updated = [...prev];
-      if (!serviceTitle) {
+      const current = updated[index];
+
+      if (selectedValue === CUSTOM_ENTRY_VALUE) {
         updated[index] = {
-          ...updated[index],
+          ...current,
+          item_type: section,
+          is_custom: true,
+          service_title: current.is_custom ? current.service_title : '',
+          description: current.is_custom ? current.description : '',
+          sac_code: billType === 'gst' ? (current.sac_code || (isProduct ? '' : '998314')) : ''
+        };
+      } else if (!selectedValue) {
+        updated[index] = {
+          ...current,
+          item_type: section,
+          is_custom: false,
           service_title: '',
           description: '',
           rate: '',
           amount: 0
         };
       } else {
+        const selected = catalog.find(s => s.title === selectedValue);
         updated[index] = {
-          ...updated[index],
-          service_title: serviceTitle,
-          sac_code: billType === 'gst' ? (selected?.sac_code || updated[index].sac_code || '998314') : '',
+          ...current,
+          item_type: section,
+          is_custom: false,
+          service_title: selectedValue,
+          sac_code: billType === 'gst' ? (selected?.sac_code || current.sac_code || (isProduct ? '' : '998314')) : '',
           description: selected?.description || ''
         };
       }
@@ -310,19 +417,20 @@ export default function InvoiceModal({
     });
   };
 
-  const addItem = () => {
-    setItems(prev => [...prev, createBlankItem(billType === 'gst')]);
+  const addSectionItem = (section) => {
+    updateSectionItems(section, prev => [...prev, createBlankItem(section, billType === 'gst')]);
   };
 
-  const removeItem = (index) => {
-    setItems(prev => prev.filter((_, i) => i !== index));
+  const removeSectionItem = (section, index) => {
+    updateSectionItems(section, prev => prev.filter((_, i) => i !== index));
   };
 
-  // Real-time calculation helpers (strictly derived from actual line items, ₹0.00 when empty)
+  // Real-time calculation helpers (strictly derived from actual services & products, ₹0.00 when empty)
   const round2 = (num) => Math.round((Number(num) || 0) * 100) / 100;
+  const allLineItems = [...serviceItems, ...productItems];
 
   const subtotal = round2(
-    items.reduce((sum, item) => {
+    allLineItems.reduce((sum, item) => {
       const q = Math.max(0, parseFloat(item.qty) || 0);
       const r = Math.max(0, parseFloat(item.rate) || 0);
       return sum + round2(q * r);
@@ -372,21 +480,37 @@ export default function InvoiceModal({
       return;
     }
 
-    const validItems = items
-      .filter(it => it.service_title && String(it.service_title).trim() !== '')
-      .map(it => {
-        const qty = Math.max(1, parseFloat(it.qty) || 1);
-        const rate = Math.max(0, parseFloat(it.rate) || 0);
-        return {
-          ...it,
-          qty,
-          rate,
-          amount: round2(qty * rate)
-        };
-      });
+    const missingCustom = allLineItems.some(
+      it => it.is_custom && (!it.service_title || !String(it.service_title).trim()) && (parseFloat(it.rate) > 0 || (it.description && it.description.trim()))
+    );
+    if (missingCustom) {
+      showToast?.('Please enter a name for the custom service or product.', 'error');
+      return;
+    }
+
+    const normalizeValidItems = (list, itemType) =>
+      list
+        .filter(it => it.service_title && String(it.service_title).trim() !== '')
+        .map(({ is_custom, ...it }) => {
+          const qty = Math.max(1, parseFloat(it.qty) || 1);
+          const rate = Math.max(0, parseFloat(it.rate) || 0);
+          return {
+            ...it,
+            item_type: itemType,
+            service_title: String(it.service_title).trim(),
+            qty,
+            rate,
+            amount: round2(qty * rate)
+          };
+        });
+
+    const validItems = [
+      ...normalizeValidItems(serviceItems, 'service'),
+      ...normalizeValidItems(productItems, 'product')
+    ];
 
     if (validItems.length === 0 || subtotal <= 0) {
-      showToast?.('Please select at least one service and enter a valid price.', 'error');
+      showToast?.('Please add at least one service or product and enter a valid price.', 'error');
       return;
     }
 
@@ -720,169 +844,241 @@ export default function InvoiceModal({
               </div>
             </div>
 
-            {/* IT Service Line Items */}
-            <div
-              style={{
-                border: '1px solid var(--border-light)',
-                borderRadius: '8px',
-                padding: '16px',
-                marginBottom: '20px',
-                backgroundColor: '#ffffff'
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Building size={16} style={{ color: 'var(--color-primary)' }} />
-                  <h3 style={{ fontSize: '14px', fontWeight: 700, margin: 0 }}>IT Service Line Items</h3>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  onClick={addItem}
-                >
-                  <Plus size={14} />
-                  Add Service
-                </button>
-              </div>
-
-              {items.length === 0 ? (
+            {/* IT Service Line Items & Product Line Items */}
+            {[
+              {
+                section: 'service',
+                title: 'IT Service Line Items',
+                Icon: Building,
+                itemsList: serviceItems,
+                catalog: serviceCatalog,
+                addLabel: 'Add Service',
+                emptyMessage: (
+                  <>
+                    No services selected. Click <strong>+ Add Service</strong> above to select an IT service or enter a custom service.
+                  </>
+                ),
+                nameLabel: 'Service Name',
+                selectPlaceholder: '-- Select Service --',
+                customOptionLabel: '+ Custom Service (Type Manually)',
+                customPlaceholder: 'Type custom service name...',
+                codeLabel: 'SAC Code',
+                codePlaceholder: '998314',
+                unitPlaceholder: 'Project / Month',
+                defaultUnit: 'Project',
+                qtyLabel: 'Qty / Sprints',
+                priceLabel: 'Service Charge (₹)',
+                descPlaceholder: 'Detailed scope/features (e.g. React frontend, Node.js API, 3 review rounds)',
+                removeTitle: 'Remove service'
+              },
+              {
+                section: 'product',
+                title: 'Product Line Items',
+                Icon: Package,
+                itemsList: productItems,
+                catalog: DEFAULT_PRODUCTS,
+                addLabel: 'Add Product',
+                emptyMessage: (
+                  <>
+                    No products added. Click <strong>+ Add Product</strong> above to select a predefined product or enter a custom product.
+                  </>
+                ),
+                nameLabel: 'Product Name',
+                selectPlaceholder: '-- Select Product --',
+                customOptionLabel: '+ Custom Product (Type Manually)',
+                customPlaceholder: 'Type custom product name...',
+                codeLabel: 'HSN / SAC Code',
+                codePlaceholder: 'e.g. 8471',
+                unitPlaceholder: 'Unit / License',
+                defaultUnit: 'Unit',
+                qtyLabel: 'Qty',
+                priceLabel: 'Product Price (₹)',
+                descPlaceholder: 'Product specifications or details (optional)',
+                removeTitle: 'Remove product'
+              }
+            ].map((cfg) => {
+              const SectionIcon = cfg.Icon;
+              return (
                 <div
+                  key={cfg.section}
                   style={{
-                    padding: '20px',
-                    borderRadius: '6px',
-                    backgroundColor: '#f8fafc',
-                    border: '1px dashed #cbd5e1',
-                    textAlign: 'center',
-                    color: 'var(--text-secondary)',
-                    fontSize: '13px'
+                    border: '1px solid var(--border-light)',
+                    borderRadius: '8px',
+                    padding: '16px',
+                    marginBottom: '20px',
+                    backgroundColor: '#ffffff'
                   }}
                 >
-                  No services selected. Click <strong>+ Add Service</strong> above to add a service and calculate totals.
-                </div>
-              ) : (
-                items.map((item, idx) => {
-                  const hasCustomTitle =
-                    item.service_title &&
-                    !serviceCatalog.some(s => s.title === item.service_title);
-                  return (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <SectionIcon size={16} style={{ color: 'var(--color-primary)' }} />
+                      <h3 style={{ fontSize: '14px', fontWeight: 700, margin: 0 }}>{cfg.title}</h3>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => addSectionItem(cfg.section)}
+                    >
+                      <Plus size={14} />
+                      {cfg.addLabel}
+                    </button>
+                  </div>
+
+                  {cfg.itemsList.length === 0 ? (
                     <div
-                      key={item.id || idx}
                       style={{
-                        padding: '12px',
+                        padding: '20px',
                         borderRadius: '6px',
                         backgroundColor: '#f8fafc',
-                        border: '1px solid #e2e8f0',
-                        marginBottom: '10px'
+                        border: '1px dashed #cbd5e1',
+                        textAlign: 'center',
+                        color: 'var(--text-secondary)',
+                        fontSize: '13px'
                       }}
                     >
-                      <div className="invoice-item-grid">
-                        {/* Service Preset Dropdown */}
-                        <div>
-                          <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
-                            Service Name
-                          </label>
-                          <select
-                            className="form-control form-control-sm"
-                            value={item.service_title || ''}
-                            onChange={(e) => handleServiceSelect(idx, e.target.value)}
-                            style={{ fontWeight: 600 }}
-                          >
-                            <option value="">-- Select Service --</option>
-                            {hasCustomTitle && (
-                              <option value={item.service_title}>{item.service_title}</option>
-                            )}
-                            {serviceCatalog.map((s, sIdx) => (
-                              <option key={sIdx} value={s.title}>{s.title}</option>
-                            ))}
-                          </select>
-                        </div>
-
-                        {billType === 'gst' ? (
-                          <div>
-                            <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
-                              SAC Code
-                            </label>
-                            <input
-                              type="text"
-                              className="form-control form-control-sm"
-                              value={item.sac_code ?? ''}
-                              onChange={(e) => handleItemChange(idx, 'sac_code', e.target.value)}
-                              placeholder="998314"
-                            />
-                          </div>
-                        ) : (
-                          <div>
-                            <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
-                              Unit / Type
-                            </label>
-                            <input
-                              type="text"
-                              className="form-control form-control-sm"
-                              value={item.unit || 'Project'}
-                              onChange={(e) => handleItemChange(idx, 'unit', e.target.value)}
-                              placeholder="Project / Month"
-                            />
-                          </div>
-                        )}
-
-                        <div>
-                          <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
-                            Qty / Sprints
-                          </label>
-                          <input
-                            type="number"
-                            min="1"
-                            step="1"
-                            className="form-control form-control-sm"
-                            value={item.qty}
-                            onChange={(e) => handleItemChange(idx, 'qty', e.target.value)}
-                          />
-                        </div>
-
-                        <div>
-                          <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
-                            Service Charge (₹)
-                          </label>
-                          <input
-                            type="number"
-                            min="0"
-                            step="any"
-                            placeholder="0.00"
-                            className="form-control form-control-sm"
-                            value={item.rate}
-                            onChange={(e) => handleItemChange(idx, 'rate', e.target.value)}
-                          />
-                        </div>
-
-                        <div style={{ textAlign: 'center', paddingTop: '16px' }}>
-                          <button
-                            type="button"
-                            className="icon-btn"
-                            style={{ color: 'var(--color-danger)' }}
-                            onClick={() => removeItem(idx)}
-                            title="Remove service"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Scope description for the service */}
-                      <div>
-                        <input
-                          type="text"
-                          className="form-control form-control-sm"
-                          placeholder="Detailed scope/features (e.g. React frontend, Node.js API, 3 review rounds)"
-                          value={item.description || ''}
-                          onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
-                          style={{ fontSize: '12px' }}
-                        />
-                      </div>
+                      {cfg.emptyMessage}
                     </div>
-                  );
-                })
-              )}
-            </div>
+                  ) : (
+                    cfg.itemsList.map((item, idx) => {
+                      const isCustom =
+                        Boolean(item.is_custom) ||
+                        Boolean(item.service_title && !cfg.catalog.some(s => s.title === item.service_title));
+                      const selectValue = isCustom ? CUSTOM_ENTRY_VALUE : (item.service_title || '');
+
+                      return (
+                        <div
+                          key={item.id || idx}
+                          style={{
+                            padding: '12px',
+                            borderRadius: '6px',
+                            backgroundColor: '#f8fafc',
+                            border: '1px solid #e2e8f0',
+                            marginBottom: '10px'
+                          }}
+                        >
+                          <div className="invoice-item-grid" style={{ alignItems: 'start' }}>
+                            {/* Predefined Dropdown + Manual Custom Entry */}
+                            <div>
+                              <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
+                                {cfg.nameLabel}
+                              </label>
+                              <select
+                                className="form-control form-control-sm"
+                                value={selectValue}
+                                onChange={(e) => handleCatalogSelect(cfg.section, idx, e.target.value, cfg.catalog)}
+                                style={{ fontWeight: 600 }}
+                              >
+                                <option value="">{cfg.selectPlaceholder}</option>
+                                {cfg.catalog.map((s, sIdx) => (
+                                  <option key={sIdx} value={s.title}>{s.title}</option>
+                                ))}
+                                <option value={CUSTOM_ENTRY_VALUE}>{cfg.customOptionLabel}</option>
+                              </select>
+
+                              {isCustom && (
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm"
+                                  placeholder={cfg.customPlaceholder}
+                                  value={item.service_title || ''}
+                                  onChange={(e) => handleItemChange(cfg.section, idx, 'service_title', e.target.value)}
+                                  style={{
+                                    marginTop: '6px',
+                                    fontWeight: 600,
+                                    borderColor: !item.service_title?.trim() ? '#93c5fd' : undefined
+                                  }}
+                                />
+                              )}
+                            </div>
+
+                            {billType === 'gst' ? (
+                              <div>
+                                <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
+                                  {cfg.codeLabel}
+                                </label>
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm"
+                                  value={item.sac_code ?? ''}
+                                  onChange={(e) => handleItemChange(cfg.section, idx, 'sac_code', e.target.value)}
+                                  placeholder={cfg.codePlaceholder}
+                                />
+                              </div>
+                            ) : (
+                              <div>
+                                <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
+                                  Unit / Type
+                                </label>
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm"
+                                  value={item.unit || cfg.defaultUnit}
+                                  onChange={(e) => handleItemChange(cfg.section, idx, 'unit', e.target.value)}
+                                  placeholder={cfg.unitPlaceholder}
+                                />
+                              </div>
+                            )}
+
+                            <div>
+                              <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
+                                {cfg.qtyLabel}
+                              </label>
+                              <input
+                                type="number"
+                                min="1"
+                                step="1"
+                                className="form-control form-control-sm"
+                                value={item.qty}
+                                onChange={(e) => handleItemChange(cfg.section, idx, 'qty', e.target.value)}
+                              />
+                            </div>
+
+                            <div>
+                              <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
+                                {cfg.priceLabel}
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                placeholder="0.00"
+                                className="form-control form-control-sm"
+                                value={item.rate}
+                                onChange={(e) => handleItemChange(cfg.section, idx, 'rate', e.target.value)}
+                              />
+                            </div>
+
+                            <div style={{ textAlign: 'center', paddingTop: '18px' }}>
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                style={{ color: 'var(--color-danger)' }}
+                                onClick={() => removeSectionItem(cfg.section, idx)}
+                                title={cfg.removeTitle}
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Description for the item */}
+                          <div>
+                            <input
+                              type="text"
+                              className="form-control form-control-sm"
+                              placeholder={cfg.descPlaceholder}
+                              value={item.description || ''}
+                              onChange={(e) => handleItemChange(cfg.section, idx, 'description', e.target.value)}
+                              style={{ fontSize: '12px' }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              );
+            })}
 
             {/* Calculations & Taxes Grid */}
             <div className="invoice-calc-grid" style={{ marginBottom: '20px' }}>

@@ -24,7 +24,7 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
 
   const currencySymbol = invoice.currency_symbol || company?.currency_symbol || '₹';
 
-  // Parse items safely
+  // Parse items safely and separate services vs products
   let items = [];
   if (Array.isArray(invoice.items)) {
     items = invoice.items;
@@ -35,6 +35,13 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
       items = [];
     }
   }
+  const serviceItems = items.filter(it => it.item_type !== 'product');
+  const productItems = items.filter(it => it.item_type === 'product');
+  const hasServices = serviceItems.length > 0;
+  const hasProducts = productItems.length > 0;
+  const billingSectionTitle = hasServices && hasProducts
+    ? 'Services & Products Billing'
+    : (hasProducts ? 'Products Billing' : 'IT Services Billing');
 
   // Company details (Registered Address & Corporate Address, PAN removed)
   const compName = invoice.company_name || company?.company_name || 'Apex Global Technologies Ltd.';
@@ -277,12 +284,18 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                   marginBottom: '6px'
                 }}
               >
-                IT Services Billing
+                {billingSectionTitle}
               </div>
               <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a', lineHeight: 1.6 }}>
-                <div><strong style={{ fontWeight: 800 }}>Billing Type:</strong> {isGst ? 'GST Tax Invoice' : 'Non-GST Service Bill'}</div>
+                <div><strong style={{ fontWeight: 800 }}>Billing Type:</strong> {isGst ? 'GST Tax Invoice' : 'Non-GST Bill'}</div>
                 <div><strong style={{ fontWeight: 800 }}>Currency:</strong> {currencySymbol} INR</div>
-                {isGst && <div><strong style={{ fontWeight: 800 }}>SAC Code:</strong> 9983 (IT Services)</div>}
+                {isGst && (
+                  hasServices && hasProducts
+                    ? <div><strong style={{ fontWeight: 800 }}>Category:</strong> IT Services & Products</div>
+                    : hasProducts
+                      ? <div><strong style={{ fontWeight: 800 }}>Category:</strong> Product Supply</div>
+                      : <div><strong style={{ fontWeight: 800 }}>SAC Code:</strong> 9983 (IT Services)</div>
+                )}
                 {cleanedNotes && (
                   <div style={{ marginTop: '8px', fontStyle: 'italic', fontWeight: 700, color: '#1e293b', borderTop: '1px dashed #cbd5e1', paddingTop: '6px' }}>
                     "{cleanedNotes}"
@@ -294,72 +307,97 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
         </tbody>
       </table>
 
-      {/* 3. IT Services Line Items Table */}
-      <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '20px', ...fontStyle }}>
-        <thead>
-          <tr style={{ backgroundColor: '#111827', color: '#ffffff' }}>
-            <th style={{ width: '6%', padding: '9px 10px', fontSize: '12px', fontWeight: 700, textAlign: 'center', textTransform: 'uppercase' }}>#</th>
-            <th style={{ width: isGst ? '48%' : '58%', padding: '9px 12px', fontSize: '12px', fontWeight: 700, textAlign: 'left', textTransform: 'uppercase' }}>Service Description</th>
-            {isGst && (
-              <th style={{ width: '12%', padding: '9px 10px', fontSize: '12px', fontWeight: 700, textAlign: 'center', textTransform: 'uppercase' }}>SAC Code</th>
+      {/* 3. Services & Products Line Items Tables */}
+      {[
+        { kind: 'service', heading: 'IT Services', list: serviceItems, descLabel: 'Service Description', codeLabel: 'SAC Code', rateLabel: 'Service Charge' },
+        { kind: 'product', heading: 'Products', list: productItems, descLabel: 'Product Description', codeLabel: 'HSN / SAC Code', rateLabel: 'Price' }
+      ].map((section) => {
+        if (!section.list || section.list.length === 0) return null;
+        const isProduct = section.kind === 'product';
+        return (
+          <div key={section.kind} style={{ marginBottom: '20px' }}>
+            {hasServices && hasProducts && (
+              <div
+                style={{
+                  fontSize: '12px',
+                  fontWeight: 800,
+                  letterSpacing: '0.08em',
+                  textTransform: 'uppercase',
+                  color: '#1e3a8a',
+                  marginBottom: '6px'
+                }}
+              >
+                {section.heading}
+              </div>
             )}
-            <th style={{ width: '10%', padding: '9px 10px', fontSize: '12px', fontWeight: 700, textAlign: 'center', textTransform: 'uppercase' }}>Qty</th>
-            <th style={{ width: '12%', padding: '9px 12px', fontSize: '12px', fontWeight: 700, textAlign: 'right', textTransform: 'uppercase' }}>Service Charge</th>
-            <th style={{ width: '14%', padding: '9px 12px', fontSize: '12px', fontWeight: 700, textAlign: 'right', textTransform: 'uppercase' }}>Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item, idx) => (
-            <tr
-              key={item.id || idx}
-              style={{
-                backgroundColor: idx % 2 === 1 ? '#f9fafb' : '#ffffff',
-                borderBottom: '1px solid #e5e7eb'
-              }}
-            >
-              <td style={{ padding: '10px 8px', textAlign: 'center', color: '#0f172a', fontWeight: 700, fontSize: '13.5px' }}>
-                {idx + 1}
-              </td>
-              <td style={{ padding: '10px 12px', verticalAlign: 'top' }}>
-                <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '14px' }}>
-                  {item.service_title}
-                </div>
-                {item.description && (
-                  <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#1e293b', marginTop: '3px', whiteSpace: 'pre-line' }}>
-                    {item.description}
-                  </div>
-                )}
-              </td>
-              {isGst && (
-                <td style={{ padding: '10px 8px', textAlign: 'center', verticalAlign: 'top' }}>
-                  <span
+            <table style={{ width: '100%', borderCollapse: 'collapse', ...fontStyle }}>
+              <thead>
+                <tr style={{ backgroundColor: '#111827', color: '#ffffff' }}>
+                  <th style={{ width: '6%', padding: '9px 10px', fontSize: '12px', fontWeight: 700, textAlign: 'center', textTransform: 'uppercase' }}>#</th>
+                  <th style={{ width: isGst ? '48%' : '58%', padding: '9px 12px', fontSize: '12px', fontWeight: 700, textAlign: 'left', textTransform: 'uppercase' }}>{section.descLabel}</th>
+                  {isGst && (
+                    <th style={{ width: '12%', padding: '9px 10px', fontSize: '12px', fontWeight: 700, textAlign: 'center', textTransform: 'uppercase' }}>{section.codeLabel}</th>
+                  )}
+                  <th style={{ width: '10%', padding: '9px 10px', fontSize: '12px', fontWeight: 700, textAlign: 'center', textTransform: 'uppercase' }}>Qty</th>
+                  <th style={{ width: '12%', padding: '9px 12px', fontSize: '12px', fontWeight: 700, textAlign: 'right', textTransform: 'uppercase' }}>{section.rateLabel}</th>
+                  <th style={{ width: '14%', padding: '9px 12px', fontSize: '12px', fontWeight: 700, textAlign: 'right', textTransform: 'uppercase' }}>Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {section.list.map((item, idx) => (
+                  <tr
+                    key={item.id || `${section.kind}-${idx}`}
                     style={{
-                      display: 'inline-block',
-                      fontSize: '12px',
-                      fontWeight: 800,
-                      backgroundColor: '#f1f5f9',
-                      color: '#0f172a',
-                      padding: '2px 7px',
-                      borderRadius: '3px'
+                      backgroundColor: idx % 2 === 1 ? '#f9fafb' : '#ffffff',
+                      borderBottom: '1px solid #e5e7eb'
                     }}
                   >
-                    {item.sac_code || '998314'}
-                  </span>
-                </td>
-              )}
-              <td style={{ padding: '10px 8px', textAlign: 'center', verticalAlign: 'top', fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>
-                {item.qty || 1}
-              </td>
-              <td style={{ padding: '10px 12px', textAlign: 'right', verticalAlign: 'top', fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>
-                {formatCurrency(item.rate || 0, currencySymbol)}
-              </td>
-              <td style={{ padding: '10px 12px', textAlign: 'right', verticalAlign: 'top', fontWeight: 800, color: '#0f172a', fontSize: '14px' }}>
-                {formatCurrency(item.amount || 0, currencySymbol)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                    <td style={{ padding: '10px 8px', textAlign: 'center', color: '#0f172a', fontWeight: 700, fontSize: '13.5px' }}>
+                      {idx + 1}
+                    </td>
+                    <td style={{ padding: '10px 12px', verticalAlign: 'top' }}>
+                      <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '14px' }}>
+                        {item.service_title || item.product_name || item.title}
+                      </div>
+                      {item.description && (
+                        <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#1e293b', marginTop: '3px', whiteSpace: 'pre-line' }}>
+                          {item.description}
+                        </div>
+                      )}
+                    </td>
+                    {isGst && (
+                      <td style={{ padding: '10px 8px', textAlign: 'center', verticalAlign: 'top' }}>
+                        <span
+                          style={{
+                            display: 'inline-block',
+                            fontSize: '12px',
+                            fontWeight: 800,
+                            backgroundColor: '#f1f5f9',
+                            color: '#0f172a',
+                            padding: '2px 7px',
+                            borderRadius: '3px'
+                          }}
+                        >
+                          {item.sac_code || (isProduct ? '—' : '998314')}
+                        </span>
+                      </td>
+                    )}
+                    <td style={{ padding: '10px 8px', textAlign: 'center', verticalAlign: 'top', fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>
+                      {item.qty || 1}
+                    </td>
+                    <td style={{ padding: '10px 12px', textAlign: 'right', verticalAlign: 'top', fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>
+                      {formatCurrency(item.rate || 0, currencySymbol)}
+                    </td>
+                    <td style={{ padding: '10px 12px', textAlign: 'right', verticalAlign: 'top', fontWeight: 800, color: '#0f172a', fontSize: '14px' }}>
+                      {formatCurrency(item.amount || 0, currencySymbol)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+      })}
 
       {/* 4. Bottom Section: Bank Details & Total in Words on Left, Calculations on Right */}
       <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '14px', ...fontStyle }}>

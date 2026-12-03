@@ -385,8 +385,10 @@ export default function Billing({
                     try { items = JSON.parse(doc.items); } catch { items = []; }
                   }
 
-                  const firstService = items[0]?.service_title || 'IT Service';
+                  const firstService = items[0]?.service_title || items[0]?.product_name || 'IT Service';
                   const extraServicesCount = items.length - 1;
+                  const hasAnyProduct = items.some(it => it.item_type === 'product');
+                  const extraLabel = hasAnyProduct ? 'item' : 'service';
 
                   return (
                     <tr key={doc.id}>
@@ -457,7 +459,7 @@ export default function Billing({
                         </div>
                         {extraServicesCount > 0 && (
                           <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                            +{extraServicesCount} more service{extraServicesCount > 1 ? 's' : ''}
+                            +{extraServicesCount} more {extraLabel}{extraServicesCount > 1 ? 's' : ''}
                           </span>
                         )}
                       </td>
