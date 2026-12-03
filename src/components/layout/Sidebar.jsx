@@ -34,7 +34,7 @@ export default function Sidebar({
     { id: 'employees', label: 'Employees', icon: Users },
     { id: 'payroll', label: 'Payroll & Payslips', icon: ReceiptText },
     { id: 'billing', label: 'Quotations & Billing', icon: FileText },
-    { id: 'vendors', label: 'Vendor Payments', icon: Wallet },
+    { id: 'vendors', label: 'Vendor Payment Record', icon: Wallet },
     { id: 'settings', label: 'Company & Settings', icon: Building2 },
     { id: 'change-password', label: 'Change Password', icon: KeyRound }
   ];

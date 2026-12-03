@@ -68,7 +68,6 @@ export default function App() {
   const [initialInvoiceDocType, setInitialInvoiceDocType] = useState('invoice');
   const [isInvoicePreviewOpen, setIsInvoicePreviewOpen] = useState(false);
   const [previewingInvoice, setPreviewingInvoice] = useState(null);
-  const [vendorAddTrigger, setVendorAddTrigger] = useState(0);
 
   // Toast state
   const [toasts, setToasts] = useState([]);
@@ -304,8 +303,6 @@ export default function App() {
               ? () => handleOpenGenerateModal(null)
               : currentTab === 'billing'
               ? () => handleOpenCreateInvoice('invoice')
-              : currentTab === 'vendors'
-              ? () => setVendorAddTrigger(prev => prev + 1)
               : undefined
           }
           onRefresh={triggerRefresh}
@@ -356,10 +353,8 @@ export default function App() {
 
           {currentTab === 'vendors' && (
             <VendorPayments
-              company={company}
               showToast={showToast}
               refreshTrigger={refreshTrigger}
-              externalAddTrigger={vendorAddTrigger}
             />
           )}
 

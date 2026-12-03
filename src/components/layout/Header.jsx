@@ -21,7 +21,7 @@ export default function Header({
     employees: { title: 'Employee Directory', subtitle: 'Manage employee profiles, designations, and salary structures' },
     payroll: { title: 'Payroll & Salary Slips', subtitle: 'Generate, preview, print, and export official employee payslips' },
     billing: { title: 'IT Quotations & Billing', subtitle: 'Create, manage, and download GST and Non-GST IT service invoices and quotations' },
-    vendors: { title: 'Vendor Payment Management', subtitle: 'Track vendor payables, payment history, pending balances, and payment reports' },
+    vendors: { title: 'Vendor Payment Record', subtitle: 'Save vendor payment records and download formatted PDFs' },
     settings: { title: 'Company & System Settings', subtitle: 'Configure company letterhead, tax identifiers, and MySQL connection' },
     'change-password': { title: 'Security & Password Management', subtitle: 'Manage software administrative access and update your credentials' }
   };
@@ -101,13 +101,6 @@ export default function Header({
           <button className="btn btn-primary header-action-btn" onClick={onQuickAction}>
             <Plus size={16} />
             <span className="btn-label-text">New Invoice</span>
-          </button>
-        )}
-
-        {currentTab === 'vendors' && (
-          <button className="btn btn-primary header-action-btn" onClick={onQuickAction}>
-            <Plus size={16} />
-            <span className="btn-label-text">Add Vendor</span>
           </button>
         )}
 
