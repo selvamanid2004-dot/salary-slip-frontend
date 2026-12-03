@@ -112,14 +112,14 @@ export default function PayslipDocument({ payroll, employee, company }) {
             <h1 style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a', margin: '0 0 4px 0' }}>
               {comp.company_name}
             </h1>
-            <p style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a', margin: '2px 0' }}>
-              <strong style={{ fontWeight: 800 }}>Registered Address:</strong> {registeredAddress}
-            </p>
             {corporateAddress && (
               <p style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a', margin: '2px 0' }}>
                 <strong style={{ fontWeight: 800 }}>Corporate Address:</strong> {corporateAddress}
               </p>
             )}
+            <p style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a', margin: '2px 0' }}>
+              <strong style={{ fontWeight: 800 }}>Registered Office:</strong> {registeredAddress}
+            </p>
             {companyMobile && (
               <p style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a', margin: '2px 0' }}>
                 <strong style={{ fontWeight: 800 }}>Mobile Number:</strong> {companyMobile}

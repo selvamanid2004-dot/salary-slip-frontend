@@ -240,23 +240,8 @@ export default function Settings({ showToast, onCompanyUpdated }) {
               />
             </div>
 
-            {/* Company Addresses: Registered Address & Corporate Address */}
+            {/* Company Addresses: Corporate Address & Registered Office */}
             <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">
-                  Registered Address <span className="req">*</span>
-                </label>
-                <textarea
-                  rows={2}
-                  name="registered_address"
-                  className="form-control"
-                  value={formData.registered_address}
-                  onChange={handleChange}
-                  placeholder="e.g. Tower 4, Cyber City Phase 2, Gurugram, Haryana - 122002"
-                  required
-                />
-              </div>
-
               <div className="form-group">
                 <label className="form-label">
                   Corporate Address
@@ -268,6 +253,21 @@ export default function Settings({ showToast, onCompanyUpdated }) {
                   value={formData.corporate_address}
                   onChange={handleChange}
                   placeholder="e.g. Plot 12, Tech Park, Guindy, Chennai, Tamil Nadu - 600032"
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">
+                  Registered Office <span className="req">*</span>
+                </label>
+                <textarea
+                  rows={2}
+                  name="registered_address"
+                  className="form-control"
+                  value={formData.registered_address}
+                  onChange={handleChange}
+                  placeholder="e.g. Tower 4, Cyber City Phase 2, Gurugram, Haryana - 122002"
+                  required
                 />
               </div>
             </div>
@@ -327,6 +327,18 @@ export default function Settings({ showToast, onCompanyUpdated }) {
 
               <div className="form-row">
                 <div className="form-group">
+                  <label className="form-label">Account Name</label>
+                  <input
+                    type="text"
+                    name="bank_account_holder"
+                    className="form-control"
+                    value={formData.bank_account_holder}
+                    onChange={handleChange}
+                    placeholder="e.g. Apex Global Technologies Ltd."
+                  />
+                </div>
+
+                <div className="form-group">
                   <label className="form-label">Bank Name</label>
                   <input
                     type="text"
@@ -337,23 +349,11 @@ export default function Settings({ showToast, onCompanyUpdated }) {
                     placeholder="e.g. HDFC Bank Ltd."
                   />
                 </div>
-
-                <div className="form-group">
-                  <label className="form-label">Account Holder Name</label>
-                  <input
-                    type="text"
-                    name="bank_account_holder"
-                    className="form-control"
-                    value={formData.bank_account_holder}
-                    onChange={handleChange}
-                    placeholder="e.g. Apex Global Technologies Ltd."
-                  />
-                </div>
               </div>
 
               <div className="form-row">
                 <div className="form-group">
-                  <label className="form-label">Bank Account Number</label>
+                  <label className="form-label">Account Number</label>
                   <input
                     type="text"
                     name="bank_account_no"

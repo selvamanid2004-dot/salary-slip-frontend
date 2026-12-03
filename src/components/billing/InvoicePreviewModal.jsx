@@ -22,7 +22,8 @@ export default function InvoicePreviewModal({
   if (!isOpen || !invoice) return null;
 
   const isQuotation = invoice.doc_type === 'quotation';
-  const fileName = `${isQuotation ? 'Quotation' : 'Invoice'}_${invoice.doc_number}_${(invoice.client_name || 'Client').replace(/\s+/g, '_')}.pdf`;
+  const safeDocNumber = String(invoice.doc_number || 'DOC').replace(/[\\/:*?"<>|]+/g, '-');
+  const fileName = `${isQuotation ? 'Quotation' : 'Invoice'}_${safeDocNumber}_${(invoice.client_name || 'Client').replace(/\s+/g, '_')}.pdf`;
 
   // Native browser print
   const handlePrint = () => {

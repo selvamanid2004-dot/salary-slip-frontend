@@ -15,129 +15,28 @@ import {
   User,
   CreditCard,
   Percent,
-  CheckCircle,
-  AlertCircle
+  CheckCircle
 } from 'lucide-react';
 import { invoiceService } from '../../services/invoiceService';
 import { formatCurrency } from '../../utils/formatters';
 
-const DEFAULT_IT_SERVICES = [
-  {
-    title: 'Website Development',
-    sac_code: '998314',
-    description: 'Custom responsive web application design, frontend architecture, and deployment.'
-  },
-  {
-    title: 'Mobile App Development',
-    sac_code: '998314',
-    description: 'Native or cross-platform iOS & Android mobile application development and publishing.'
-  },
-  {
-    title: 'Custom Software Development',
-    sac_code: '998314',
-    description: 'Bespoke enterprise software architecture, business logic implementation, and API integration.'
-  },
-  {
-    title: 'UI/UX Design & Prototyping',
-    sac_code: '998314',
-    description: 'User research, wireframing, high-fidelity Figma mockups, and responsive component library.'
-  },
-  {
-    title: 'Digital Marketing & PPC Campaign',
-    sac_code: '998313',
-    description: 'Targeted multi-channel ad campaign management, performance analytics, and conversion optimization.'
-  },
-  {
-    title: 'Search Engine Optimization (SEO)',
-    sac_code: '998313',
-    description: 'Technical SEO audit, on-page optimization, content strategy, keyword research, and SERP monitoring.'
-  },
-  {
-    title: 'Cloud Architecture & DevOps Setup',
-    sac_code: '998315',
-    description: 'Cloud infrastructure provisioning (AWS/GCP/Azure), CI/CD pipelines, containerization, and monitoring.'
-  },
-  {
-    title: 'API Integration & Backend Architecture',
-    sac_code: '998314',
-    description: 'RESTful/GraphQL API design, database schema optimization, microservices, and security audits.'
-  },
-  {
-    title: 'Website Maintenance & Support',
-    sac_code: '998313',
-    description: 'Monthly SLA uptime monitoring, security patches, regular backups, and feature enhancements.'
-  },
-  {
-    title: 'QA & Software Testing',
-    sac_code: '998316',
-    description: 'Manual and automated regression, load, unit, and end-to-end software quality assurance.'
-  },
-  {
-    title: 'Cybersecurity & Code Audit',
-    sac_code: '998319',
-    description: 'Vulnerability assessment, penetration testing, compliance checks, and secure code review.'
-  },
-  {
-    title: 'E-Commerce Solution Development',
-    sac_code: '998314',
-    description: 'Full-featured online store setup, payment gateway integrations, catalog, and order management.'
-  }
-];
+function getIndianFinancialYear(dateInput) {
+  const d = dateInput ? new Date(dateInput) : new Date();
+  const safe = Number.isNaN(d.getTime()) ? new Date() : d;
+  const year = safe.getFullYear();
+  const month = safe.getMonth() + 1;
+  const startYear = month >= 4 ? year : year - 1;
+  return `${startYear}-${startYear + 1}`;
+}
 
-const DEFAULT_PRODUCTS = [
-  {
-    title: 'Software License (Annual)',
-    sac_code: '997331',
-    description: 'Annual commercial software subscription and usage license.'
-  },
-  {
-    title: 'Domain Name Registration',
-    sac_code: '998319',
-    description: 'Domain name registration, DNS configuration, and annual renewal.'
-  },
-  {
-    title: 'SSL Security Certificate',
-    sac_code: '998319',
-    description: 'DV/OV/EV SSL/TLS encryption certificate installation and renewal.'
-  },
-  {
-    title: 'Cloud Web Hosting Plan',
-    sac_code: '998315',
-    description: 'Managed cloud hosting environment with SSL, automated backups, and monitoring.'
-  },
-  {
-    title: 'Business Email Suite',
-    sac_code: '998315',
-    description: 'Professional custom-domain business email accounts and collaboration suite.'
-  },
-  {
-    title: 'Enterprise Workstation / Laptop',
-    sac_code: '8471',
-    description: 'Business-grade laptop/desktop hardware unit with OS setup.'
-  },
-  {
-    title: 'Networking Router / Firewall',
-    sac_code: '8517',
-    description: 'Enterprise-grade router, switch, or hardware firewall appliance.'
-  },
-  {
-    title: 'Biometric Attendance Device',
-    sac_code: '8543',
-    description: 'Fingerprint / face recognition attendance and access control terminal.'
-  },
-  {
-    title: 'POS Billing Terminal',
-    sac_code: '8470',
-    description: 'Point-of-sale billing terminal and thermal receipt printer hardware.'
-  },
-  {
-    title: 'Antivirus & Endpoint Security',
-    sac_code: '8523',
-    description: 'Managed endpoint security and threat protection license.'
-  }
-];
-
-const CUSTOM_ENTRY_VALUE = '__custom__';
+function parseTermsList(rawTerms) {
+  if (!rawTerms || !String(rawTerms).trim()) return [''];
+  const lines = String(rawTerms)
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean);
+  return lines.length > 0 ? lines : [''];
+}
 
 export default function InvoiceModal({
   isOpen,
@@ -165,30 +64,31 @@ export default function InvoiceModal({
   const [clientPincode, setClientPincode] = useState('');
   const [clientGstin, setClientGstin] = useState('');
 
-  // Service & Product Line Items
-  const createBlankItem = (itemType = 'service', gstMode = true) => ({
+  // Service & Product Line Items (manual text entry only, no preset names)
+  const createBlankItem = (itemType = 'service') => ({
     id: Date.now() + Math.random(),
     item_type: itemType,
     service_title: '',
-    is_custom: false,
     description: '',
-    sac_code: gstMode && itemType === 'service' ? '998314' : '',
+    sac_code: '',
     unit: itemType === 'product' ? 'Unit' : 'Project',
     qty: 1,
     rate: '',
     amount: 0
   });
 
-  const [serviceItems, setServiceItems] = useState(() => [createBlankItem('service', true)]);
+  const [serviceItems, setServiceItems] = useState(() => [createBlankItem('service')]);
   const [productItems, setProductItems] = useState([]);
 
-  // Tax & Discount Details
+  // Editable Tax & Discount Details
   const [taxType, setTaxType] = useState('cgst_sgst'); // 'cgst_sgst' or 'igst'
-  const [gstRate, setGstRate] = useState(18);
+  const [cgstRate, setCgstRate] = useState('');
+  const [sgstRate, setSgstRate] = useState('');
+  const [igstRate, setIgstRate] = useState('');
   const [discountType, setDiscountType] = useState('flat'); // 'flat' or 'percent'
   const [discountValue, setDiscountValue] = useState(0);
 
-  // Bank & Notes
+  // Bank, Terms & Notes
   const [bankName, setBankName] = useState('');
   const [bankAccount, setBankAccount] = useState('');
   const [bankIfsc, setBankIfsc] = useState('');
@@ -196,12 +96,43 @@ export default function InvoiceModal({
   const [bankHolder, setBankHolder] = useState('');
   const [bankUpi, setBankUpi] = useState('');
   const [notes, setNotes] = useState('');
-  const [terms, setTerms] = useState('');
+  const [termsList, setTermsList] = useState(['']);
 
   const [saving, setSaving] = useState(false);
-  const [serviceCatalog, setServiceCatalog] = useState(DEFAULT_IT_SERVICES);
 
-  // Fetch catalog & initialize form
+  // Fetch sequential number in AP/YYYY-YYYY/001 Indian FY format (with client fallback)
+  const fetchNextDocumentNumber = async (targetDocType, targetIssueDate) => {
+    const fy = getIndianFinancialYear(targetIssueDate);
+    const fyPrefix = `AP/${fy}/`;
+    const escapedFy = fy.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`^AP/${escapedFy}/(\\d+)$`);
+
+    try {
+      const nextNum = await invoiceService.getNextNumber(targetDocType, targetIssueDate);
+      if (nextNum && regex.test(nextNum)) {
+        return nextNum;
+      }
+    } catch {
+      // Fall back to client-side calculation below
+    }
+
+    try {
+      const existingDocs = await invoiceService.getDocuments({ doc_type: targetDocType });
+      let maxNum = 0;
+      for (const doc of existingDocs || []) {
+        const m = doc.doc_number && doc.doc_number.match(regex);
+        if (m) {
+          const val = parseInt(m[1], 10);
+          if (val > maxNum) maxNum = val;
+        }
+      }
+      return `${fyPrefix}${String(maxNum + 1).padStart(3, '0')}`;
+    } catch {
+      return `${fyPrefix}001`;
+    }
+  };
+
+  // Initialize form
   useEffect(() => {
     if (isOpen) {
       loadInitialData();
@@ -209,17 +140,6 @@ export default function InvoiceModal({
   }, [isOpen, editingInvoice, initialDocType]);
 
   const loadInitialData = async () => {
-    let activeCatalog = DEFAULT_IT_SERVICES;
-    try {
-      const catalog = await invoiceService.getCatalog().catch(() => null);
-      if (catalog && catalog.length > 0) {
-        activeCatalog = catalog;
-        setServiceCatalog(catalog);
-      }
-    } catch {
-      // Fallback already set
-    }
-
     if (editingInvoice) {
       setDocType(editingInvoice.doc_type || 'invoice');
       setBillType(editingInvoice.bill_type || 'gst');
@@ -248,9 +168,8 @@ export default function InvoiceModal({
         }
       }
 
-      const mapLoadedItem = (it, idx, itemType, catalogList) => {
+      const mapLoadedItem = (it, idx, itemType) => {
         const title = (it.service_title || it.title || it.product_name || '').trim();
-        const isPreset = Boolean(title && catalogList.some(c => c.title === title));
         const qty = it.qty ?? 1;
         const rate = it.rate ?? 0;
         return {
@@ -258,26 +177,52 @@ export default function InvoiceModal({
           id: it.id || `${itemType}-${idx + 1}`,
           item_type: itemType,
           service_title: title,
-          is_custom: Boolean(title && !isPreset),
           qty,
           rate,
           amount: Math.round((parseFloat(qty) || 0) * (parseFloat(rate) || 0) * 100) / 100
         };
       };
 
-      const loadedServices = parsedItems
-        .filter(it => it.item_type !== 'product')
-        .map((it, idx) => mapLoadedItem(it, idx, 'service', activeCatalog));
-      const loadedProducts = parsedItems
-        .filter(it => it.item_type === 'product')
-        .map((it, idx) => mapLoadedItem(it, idx, 'product', DEFAULT_PRODUCTS));
+      setServiceItems(
+        parsedItems
+          .filter(it => it.item_type !== 'product')
+          .map((it, idx) => mapLoadedItem(it, idx, 'service'))
+      );
+      setProductItems(
+        parsedItems
+          .filter(it => it.item_type === 'product')
+          .map((it, idx) => mapLoadedItem(it, idx, 'product'))
+      );
 
-      setServiceItems(loadedServices);
-      setProductItems(loadedProducts);
-
-      setTaxType(editingInvoice.tax_type === 'igst' ? 'igst' : 'cgst_sgst');
+      const editTaxType = editingInvoice.tax_type === 'igst' ? 'igst' : 'cgst_sgst';
+      setTaxType(editTaxType);
       const parsedEditGst = parseFloat(editingInvoice.gst_rate);
-      setGstRate(Number.isNaN(parsedEditGst) ? 18 : parsedEditGst);
+      const taxableVal = Math.max(0, (parseFloat(editingInvoice.subtotal) || 0) - (parseFloat(editingInvoice.discount_amount) || 0));
+      const cgstAmt = parseFloat(editingInvoice.cgst_amount) || 0;
+      const sgstAmt = parseFloat(editingInvoice.sgst_amount) || 0;
+
+      if (editTaxType === 'igst') {
+        setIgstRate(Number.isNaN(parsedEditGst) ? '' : String(parsedEditGst));
+        setCgstRate('');
+        setSgstRate('');
+      } else {
+        let resolvedCgst = editingInvoice.cgst_rate;
+        let resolvedSgst = editingInvoice.sgst_rate;
+        if (resolvedCgst === undefined || resolvedSgst === undefined) {
+          if (taxableVal > 0 && Math.abs(cgstAmt - sgstAmt) > 0.01) {
+            resolvedCgst = Math.round((cgstAmt / taxableVal) * 10000) / 100;
+            resolvedSgst = Math.round((sgstAmt / taxableVal) * 10000) / 100;
+          } else {
+            const half = Number.isNaN(parsedEditGst) ? 0 : Math.round((parsedEditGst / 2) * 100) / 100;
+            resolvedCgst = half;
+            resolvedSgst = half;
+          }
+        }
+        setCgstRate(String(resolvedCgst));
+        setSgstRate(String(resolvedSgst));
+        setIgstRate('');
+      }
+
       if (parseFloat(editingInvoice.discount_rate) > 0) {
         setDiscountType('percent');
         setDiscountValue(editingInvoice.discount_rate);
@@ -293,13 +238,14 @@ export default function InvoiceModal({
       setBankHolder(editingInvoice.bank_account_holder || company?.bank_account_holder || company?.company_name || '');
       setBankUpi(editingInvoice.bank_upi_id || company?.bank_upi_id || '');
       setNotes(editingInvoice.notes || '');
-      setTerms(editingInvoice.terms || '');
+      setTermsList(parseTermsList(editingInvoice.terms));
     } else {
       // New document
       const currentDocType = initialDocType || 'invoice';
+      const todayDate = new Date().toISOString().split('T')[0];
       setDocType(currentDocType);
       setBillType('gst');
-      setIssueDate(new Date().toISOString().split('T')[0]);
+      setIssueDate(todayDate);
       setStatus(currentDocType === 'quotation' ? 'draft' : 'unpaid');
       setClientName('');
       setClientCompany('');
@@ -311,11 +257,13 @@ export default function InvoiceModal({
       setClientPincode('');
       setClientGstin('');
 
-      setServiceItems([createBlankItem('service', true)]);
+      setServiceItems([createBlankItem('service')]);
       setProductItems([]);
 
       setTaxType('cgst_sgst');
-      setGstRate(18);
+      setCgstRate('');
+      setSgstRate('');
+      setIgstRate('');
       setDiscountType('flat');
       setDiscountValue(0);
 
@@ -327,15 +275,10 @@ export default function InvoiceModal({
       setBankHolder(company?.bank_account_holder || company?.company_name || '');
       setBankUpi(company?.bank_upi_id || '');
       setNotes(currentDocType === 'quotation' ? 'Quotation valid for 30 calendar days from issue date.' : '');
-      setTerms('');
+      setTermsList(['']);
 
-      // Fetch sequential number
-      try {
-        const nextNum = await invoiceService.getNextNumber(currentDocType);
-        setDocNumber(nextNum);
-      } catch {
-        setDocNumber(`${currentDocType === 'quotation' ? 'QT' : 'INV'}-${new Date().getFullYear()}-0001`);
-      }
+      const nextNum = await fetchNextDocumentNumber(currentDocType, todayDate);
+      setDocNumber(nextNum);
     }
   };
 
@@ -343,12 +286,19 @@ export default function InvoiceModal({
   const handleDocTypeChange = async (newType) => {
     setDocType(newType);
     if (!editingInvoice) {
-      try {
-        const nextNum = await invoiceService.getNextNumber(newType);
-        setDocNumber(nextNum);
-      } catch {
-        setDocNumber(`${newType === 'quotation' ? 'QT' : 'INV'}-${new Date().getFullYear()}-0001`);
-      }
+      const nextNum = await fetchNextDocumentNumber(newType, issueDate);
+      setDocNumber(nextNum);
+    }
+  };
+
+  // Update issue date and refresh sequential FY number if FY changes on new document
+  const handleIssueDateChange = async (newDate) => {
+    const prevFy = getIndianFinancialYear(issueDate);
+    const nextFy = getIndianFinancialYear(newDate);
+    setIssueDate(newDate);
+    if (!editingInvoice && prevFy !== nextFy) {
+      const nextNum = await fetchNextDocumentNumber(docType, newDate);
+      setDocNumber(nextNum);
     }
   };
 
@@ -377,55 +327,28 @@ export default function InvoiceModal({
     });
   };
 
-  const handleCatalogSelect = (section, index, selectedValue, catalog) => {
-    const isProduct = section === 'product';
-    updateSectionItems(section, prev => {
-      const updated = [...prev];
-      const current = updated[index];
-
-      if (selectedValue === CUSTOM_ENTRY_VALUE) {
-        updated[index] = {
-          ...current,
-          item_type: section,
-          is_custom: true,
-          service_title: current.is_custom ? current.service_title : '',
-          description: current.is_custom ? current.description : '',
-          sac_code: billType === 'gst' ? (current.sac_code || (isProduct ? '' : '998314')) : ''
-        };
-      } else if (!selectedValue) {
-        updated[index] = {
-          ...current,
-          item_type: section,
-          is_custom: false,
-          service_title: '',
-          description: '',
-          rate: '',
-          amount: 0
-        };
-      } else {
-        const selected = catalog.find(s => s.title === selectedValue);
-        updated[index] = {
-          ...current,
-          item_type: section,
-          is_custom: false,
-          service_title: selectedValue,
-          sac_code: billType === 'gst' ? (selected?.sac_code || current.sac_code || (isProduct ? '' : '998314')) : '',
-          description: selected?.description || ''
-        };
-      }
-      return updated;
-    });
-  };
-
   const addSectionItem = (section) => {
-    updateSectionItems(section, prev => [...prev, createBlankItem(section, billType === 'gst')]);
+    updateSectionItems(section, prev => [...prev, createBlankItem(section)]);
   };
 
   const removeSectionItem = (section, index) => {
     updateSectionItems(section, prev => prev.filter((_, i) => i !== index));
   };
 
-  // Real-time calculation helpers (strictly derived from actual services & products, ₹0.00 when empty)
+  // Editable Terms & Conditions handlers
+  const handleTermChange = (index, value) => {
+    setTermsList(prev => prev.map((t, i) => (i === index ? value : t)));
+  };
+
+  const addTerm = () => {
+    setTermsList(prev => [...prev, '']);
+  };
+
+  const removeTerm = (index) => {
+    setTermsList(prev => prev.filter((_, i) => i !== index));
+  };
+
+  // Real-time calculation helpers (strictly derived from entered items and tax percentages)
   const round2 = (num) => Math.round((Number(num) || 0) * 100) / 100;
   const allLineItems = [...serviceItems, ...productItems];
 
@@ -449,22 +372,25 @@ export default function InvoiceModal({
 
   const taxableAmount = round2(Math.max(0, subtotal - discountAmount));
 
-  const parsedGstRate = parseFloat(gstRate);
-  const effectiveGstRate = Number.isNaN(parsedGstRate) ? 18 : parsedGstRate;
+  const effectiveCgstRate = Math.max(0, parseFloat(cgstRate) || 0);
+  const effectiveSgstRate = Math.max(0, parseFloat(sgstRate) || 0);
+  const effectiveIgstRate = Math.max(0, parseFloat(igstRate) || 0);
+  const effectiveGstRate = taxType === 'igst'
+    ? round2(effectiveIgstRate)
+    : round2(effectiveCgstRate + effectiveSgstRate);
 
   let cgst = 0;
   let sgst = 0;
   let igst = 0;
   let totalTax = 0;
 
-  if (billType === 'gst' && taxableAmount > 0 && effectiveGstRate > 0) {
+  if (billType === 'gst' && taxableAmount > 0) {
     if (taxType === 'igst') {
-      igst = round2((taxableAmount * effectiveGstRate) / 100);
+      igst = round2((taxableAmount * effectiveIgstRate) / 100);
       totalTax = igst;
     } else {
-      const half = effectiveGstRate / 2;
-      cgst = round2((taxableAmount * half) / 100);
-      sgst = round2((taxableAmount * half) / 100);
+      cgst = round2((taxableAmount * effectiveCgstRate) / 100);
+      sgst = round2((taxableAmount * effectiveSgstRate) / 100);
       totalTax = round2(cgst + sgst);
     }
   }
@@ -480,18 +406,18 @@ export default function InvoiceModal({
       return;
     }
 
-    const missingCustom = allLineItems.some(
-      it => it.is_custom && (!it.service_title || !String(it.service_title).trim()) && (parseFloat(it.rate) > 0 || (it.description && it.description.trim()))
+    const missingTitleWithPrice = allLineItems.some(
+      it => (!it.service_title || !String(it.service_title).trim()) && (parseFloat(it.rate) > 0 || (it.description && it.description.trim()))
     );
-    if (missingCustom) {
-      showToast?.('Please enter a name for the custom service or product.', 'error');
+    if (missingTitleWithPrice) {
+      showToast?.('Please enter a name for each service or product with a price or description.', 'error');
       return;
     }
 
     const normalizeValidItems = (list, itemType) =>
       list
         .filter(it => it.service_title && String(it.service_title).trim() !== '')
-        .map(({ is_custom, ...it }) => {
+        .map((it) => {
           const qty = Math.max(1, parseFloat(it.qty) || 1);
           const rate = Math.max(0, parseFloat(it.rate) || 0);
           return {
@@ -513,6 +439,11 @@ export default function InvoiceModal({
       showToast?.('Please add at least one service or product and enter a valid price.', 'error');
       return;
     }
+
+    const serializedTerms = termsList
+      .map(t => String(t || '').trim())
+      .filter(Boolean)
+      .join('\n');
 
     try {
       setSaving(true);
@@ -536,6 +467,9 @@ export default function InvoiceModal({
         items: validItems,
         tax_type: billType === 'gst' ? taxType : 'none',
         gst_rate: billType === 'gst' ? effectiveGstRate : 0,
+        cgst_rate: billType === 'gst' && taxType === 'cgst_sgst' ? effectiveCgstRate : 0,
+        sgst_rate: billType === 'gst' && taxType === 'cgst_sgst' ? effectiveSgstRate : 0,
+        igst_rate: billType === 'gst' && taxType === 'igst' ? effectiveIgstRate : 0,
         discount_rate: discountType === 'percent' ? parseFloat(discountValue) || 0 : 0,
         discount_amount: discountAmount,
         bank_name: bankName,
@@ -545,7 +479,7 @@ export default function InvoiceModal({
         bank_account_holder: bankHolder,
         bank_upi_id: bankUpi,
         notes,
-        terms
+        terms: serializedTerms
       };
 
       let result;
@@ -688,7 +622,7 @@ export default function InvoiceModal({
                   type="date"
                   className="form-control"
                   value={issueDate}
-                  onChange={(e) => setIssueDate(e.target.value)}
+                  onChange={(e) => handleIssueDateChange(e.target.value)}
                   required
                 />
               </div>
@@ -844,56 +778,50 @@ export default function InvoiceModal({
               </div>
             </div>
 
-            {/* IT Service Line Items & Product Line Items */}
+            {/* Service Line Items & Product Line Items (Manual Text Entry) */}
             {[
               {
                 section: 'service',
-                title: 'IT Service Line Items',
+                title: 'Services',
                 Icon: Building,
                 itemsList: serviceItems,
-                catalog: serviceCatalog,
                 addLabel: 'Add Service',
                 emptyMessage: (
                   <>
-                    No services selected. Click <strong>+ Add Service</strong> above to select an IT service or enter a custom service.
+                    No services added. Click <strong>+ Add Service</strong> above to enter a service.
                   </>
                 ),
                 nameLabel: 'Service Name',
-                selectPlaceholder: '-- Select Service --',
-                customOptionLabel: '+ Custom Service (Type Manually)',
-                customPlaceholder: 'Type custom service name...',
+                namePlaceholder: 'Enter service name',
                 codeLabel: 'SAC Code',
-                codePlaceholder: '998314',
+                codePlaceholder: 'SAC Code',
                 unitPlaceholder: 'Project / Month',
                 defaultUnit: 'Project',
-                qtyLabel: 'Qty / Sprints',
-                priceLabel: 'Service Charge (₹)',
-                descPlaceholder: 'Detailed scope/features (e.g. React frontend, Node.js API, 3 review rounds)',
+                qtyLabel: 'Qty / Units',
+                priceLabel: 'Service Price (₹)',
+                descPlaceholder: 'Service description / scope details (optional)',
                 removeTitle: 'Remove service'
               },
               {
                 section: 'product',
-                title: 'Product Line Items',
+                title: 'Products',
                 Icon: Package,
                 itemsList: productItems,
-                catalog: DEFAULT_PRODUCTS,
                 addLabel: 'Add Product',
                 emptyMessage: (
                   <>
-                    No products added. Click <strong>+ Add Product</strong> above to select a predefined product or enter a custom product.
+                    No products added. Click <strong>+ Add Product</strong> above to enter a product.
                   </>
                 ),
                 nameLabel: 'Product Name',
-                selectPlaceholder: '-- Select Product --',
-                customOptionLabel: '+ Custom Product (Type Manually)',
-                customPlaceholder: 'Type custom product name...',
+                namePlaceholder: 'Enter product name',
                 codeLabel: 'HSN / SAC Code',
-                codePlaceholder: 'e.g. 8471',
+                codePlaceholder: 'HSN / SAC Code',
                 unitPlaceholder: 'Unit / License',
                 defaultUnit: 'Unit',
                 qtyLabel: 'Qty',
                 priceLabel: 'Product Price (₹)',
-                descPlaceholder: 'Product specifications or details (optional)',
+                descPlaceholder: 'Product specifications / details (optional)',
                 removeTitle: 'Remove product'
               }
             ].map((cfg) => {
@@ -939,142 +867,115 @@ export default function InvoiceModal({
                       {cfg.emptyMessage}
                     </div>
                   ) : (
-                    cfg.itemsList.map((item, idx) => {
-                      const isCustom =
-                        Boolean(item.is_custom) ||
-                        Boolean(item.service_title && !cfg.catalog.some(s => s.title === item.service_title));
-                      const selectValue = isCustom ? CUSTOM_ENTRY_VALUE : (item.service_title || '');
-
-                      return (
-                        <div
-                          key={item.id || idx}
-                          style={{
-                            padding: '12px',
-                            borderRadius: '6px',
-                            backgroundColor: '#f8fafc',
-                            border: '1px solid #e2e8f0',
-                            marginBottom: '10px'
-                          }}
-                        >
-                          <div className="invoice-item-grid" style={{ alignItems: 'start' }}>
-                            {/* Predefined Dropdown + Manual Custom Entry */}
-                            <div>
-                              <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
-                                {cfg.nameLabel}
-                              </label>
-                              <select
-                                className="form-control form-control-sm"
-                                value={selectValue}
-                                onChange={(e) => handleCatalogSelect(cfg.section, idx, e.target.value, cfg.catalog)}
-                                style={{ fontWeight: 600 }}
-                              >
-                                <option value="">{cfg.selectPlaceholder}</option>
-                                {cfg.catalog.map((s, sIdx) => (
-                                  <option key={sIdx} value={s.title}>{s.title}</option>
-                                ))}
-                                <option value={CUSTOM_ENTRY_VALUE}>{cfg.customOptionLabel}</option>
-                              </select>
-
-                              {isCustom && (
-                                <input
-                                  type="text"
-                                  className="form-control form-control-sm"
-                                  placeholder={cfg.customPlaceholder}
-                                  value={item.service_title || ''}
-                                  onChange={(e) => handleItemChange(cfg.section, idx, 'service_title', e.target.value)}
-                                  style={{
-                                    marginTop: '6px',
-                                    fontWeight: 600,
-                                    borderColor: !item.service_title?.trim() ? '#93c5fd' : undefined
-                                  }}
-                                />
-                              )}
-                            </div>
-
-                            {billType === 'gst' ? (
-                              <div>
-                                <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
-                                  {cfg.codeLabel}
-                                </label>
-                                <input
-                                  type="text"
-                                  className="form-control form-control-sm"
-                                  value={item.sac_code ?? ''}
-                                  onChange={(e) => handleItemChange(cfg.section, idx, 'sac_code', e.target.value)}
-                                  placeholder={cfg.codePlaceholder}
-                                />
-                              </div>
-                            ) : (
-                              <div>
-                                <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
-                                  Unit / Type
-                                </label>
-                                <input
-                                  type="text"
-                                  className="form-control form-control-sm"
-                                  value={item.unit || cfg.defaultUnit}
-                                  onChange={(e) => handleItemChange(cfg.section, idx, 'unit', e.target.value)}
-                                  placeholder={cfg.unitPlaceholder}
-                                />
-                              </div>
-                            )}
-
-                            <div>
-                              <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
-                                {cfg.qtyLabel}
-                              </label>
-                              <input
-                                type="number"
-                                min="1"
-                                step="1"
-                                className="form-control form-control-sm"
-                                value={item.qty}
-                                onChange={(e) => handleItemChange(cfg.section, idx, 'qty', e.target.value)}
-                              />
-                            </div>
-
-                            <div>
-                              <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
-                                {cfg.priceLabel}
-                              </label>
-                              <input
-                                type="number"
-                                min="0"
-                                step="any"
-                                placeholder="0.00"
-                                className="form-control form-control-sm"
-                                value={item.rate}
-                                onChange={(e) => handleItemChange(cfg.section, idx, 'rate', e.target.value)}
-                              />
-                            </div>
-
-                            <div style={{ textAlign: 'center', paddingTop: '18px' }}>
-                              <button
-                                type="button"
-                                className="icon-btn"
-                                style={{ color: 'var(--color-danger)' }}
-                                onClick={() => removeSectionItem(cfg.section, idx)}
-                                title={cfg.removeTitle}
-                              >
-                                <Trash2 size={16} />
-                              </button>
-                            </div>
-                          </div>
-
-                          {/* Description for the item */}
+                    cfg.itemsList.map((item, idx) => (
+                      <div
+                        key={item.id || idx}
+                        style={{
+                          padding: '12px',
+                          borderRadius: '6px',
+                          backgroundColor: '#f8fafc',
+                          border: '1px solid #e2e8f0',
+                          marginBottom: '10px'
+                        }}
+                      >
+                        <div className="invoice-item-grid" style={{ alignItems: 'start' }}>
                           <div>
+                            <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
+                              {cfg.nameLabel}
+                            </label>
                             <input
                               type="text"
                               className="form-control form-control-sm"
-                              placeholder={cfg.descPlaceholder}
-                              value={item.description || ''}
-                              onChange={(e) => handleItemChange(cfg.section, idx, 'description', e.target.value)}
-                              style={{ fontSize: '12px' }}
+                              placeholder={cfg.namePlaceholder}
+                              value={item.service_title || ''}
+                              onChange={(e) => handleItemChange(cfg.section, idx, 'service_title', e.target.value)}
+                              style={{ fontWeight: 600 }}
                             />
                           </div>
+
+                          {billType === 'gst' ? (
+                            <div>
+                              <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
+                                {cfg.codeLabel}
+                              </label>
+                              <input
+                                type="text"
+                                className="form-control form-control-sm"
+                                value={item.sac_code ?? ''}
+                                onChange={(e) => handleItemChange(cfg.section, idx, 'sac_code', e.target.value)}
+                                placeholder={cfg.codePlaceholder}
+                              />
+                            </div>
+                          ) : (
+                            <div>
+                              <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
+                                Unit / Type
+                              </label>
+                              <input
+                                type="text"
+                                className="form-control form-control-sm"
+                                value={item.unit || cfg.defaultUnit}
+                                onChange={(e) => handleItemChange(cfg.section, idx, 'unit', e.target.value)}
+                                placeholder={cfg.unitPlaceholder}
+                              />
+                            </div>
+                          )}
+
+                          <div>
+                            <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
+                              {cfg.qtyLabel}
+                            </label>
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              className="form-control form-control-sm"
+                              value={item.qty}
+                              onChange={(e) => handleItemChange(cfg.section, idx, 'qty', e.target.value)}
+                            />
+                          </div>
+
+                          <div>
+                            <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
+                              {cfg.priceLabel}
+                            </label>
+                            <input
+                              type="number"
+                              min="0"
+                              step="any"
+                              placeholder="0.00"
+                              className="form-control form-control-sm"
+                              value={item.rate}
+                              onChange={(e) => handleItemChange(cfg.section, idx, 'rate', e.target.value)}
+                            />
+                          </div>
+
+                          <div style={{ textAlign: 'center', paddingTop: '18px' }}>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              style={{ color: 'var(--color-danger)' }}
+                              onClick={() => removeSectionItem(cfg.section, idx)}
+                              title={cfg.removeTitle}
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </div>
                         </div>
-                      );
-                    })
+
+                        {/* Description for the item */}
+                        <div>
+                          <input
+                            type="text"
+                            className="form-control form-control-sm"
+                            placeholder={cfg.descPlaceholder}
+                            value={item.description || ''}
+                            onChange={(e) => handleItemChange(cfg.section, idx, 'description', e.target.value)}
+                            style={{ fontSize: '12px' }}
+                          />
+                        </div>
+                      </div>
+                    ))
                   )}
                 </div>
               );
@@ -1099,36 +1000,64 @@ export default function InvoiceModal({
                 {billType === 'gst' ? (
                   <div style={{ marginBottom: '16px', padding: '12px', backgroundColor: '#eff6ff', borderRadius: '6px', border: '1px solid #bfdbfe' }}>
                     <div style={{ fontSize: '12px', fontWeight: 700, color: '#1e40af', marginBottom: '8px' }}>
-                      GST Configuration (Standard IT Rate 18%)
+                      GST Tax Settings (Editable Percentages)
                     </div>
-                    <div className="invoice-grid-2">
-                      <div>
-                        <label className="form-label" style={{ fontSize: '11px' }}>GST Rate (%)</label>
-                        <select
-                          className="form-control form-control-sm"
-                          value={gstRate}
-                          onChange={(e) => setGstRate(parseFloat(e.target.value))}
-                        >
-                          <option value="18">18% (Standard IT Services)</option>
-                          <option value="12">12%</option>
-                          <option value="5">5%</option>
-                          <option value="28">28%</option>
-                          <option value="0">0%</option>
-                        </select>
-                      </div>
+                    <div style={{ marginBottom: '10px' }}>
+                      <label className="form-label" style={{ fontSize: '11px' }}>Tax Type</label>
+                      <select
+                        className="form-control form-control-sm"
+                        value={taxType}
+                        onChange={(e) => setTaxType(e.target.value)}
+                      >
+                        <option value="cgst_sgst">Intra-State (CGST + SGST)</option>
+                        <option value="igst">Inter-State (IGST)</option>
+                      </select>
+                    </div>
 
+                    {taxType === 'igst' ? (
                       <div>
-                        <label className="form-label" style={{ fontSize: '11px' }}>Tax Type</label>
-                        <select
+                        <label className="form-label" style={{ fontSize: '11px' }}>IGST (%)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="any"
+                          placeholder="0"
                           className="form-control form-control-sm"
-                          value={taxType}
-                          onChange={(e) => setTaxType(e.target.value)}
-                        >
-                          <option value="cgst_sgst">Intra-State (CGST + SGST: 9% + 9%)</option>
-                          <option value="igst">Inter-State (IGST: 18%)</option>
-                        </select>
+                          value={igstRate}
+                          onChange={(e) => setIgstRate(e.target.value)}
+                        />
                       </div>
-                    </div>
+                    ) : (
+                      <div className="invoice-grid-2">
+                        <div>
+                          <label className="form-label" style={{ fontSize: '11px' }}>CGST (%)</label>
+                          <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="any"
+                            placeholder="0"
+                            className="form-control form-control-sm"
+                            value={cgstRate}
+                            onChange={(e) => setCgstRate(e.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <label className="form-label" style={{ fontSize: '11px' }}>SGST (%)</label>
+                          <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="any"
+                            placeholder="0"
+                            className="form-control form-control-sm"
+                            value={sgstRate}
+                            onChange={(e) => setSgstRate(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div style={{ marginBottom: '16px', padding: '12px', backgroundColor: '#ecfdf5', borderRadius: '6px', border: '1px solid #a7f3d0' }}>
@@ -1209,11 +1138,11 @@ export default function InvoiceModal({
                       ) : (
                         <>
                           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px', marginBottom: '6px', color: 'var(--text-secondary)' }}>
-                            <span>CGST ({effectiveGstRate / 2}%):</span>
+                            <span>CGST ({effectiveCgstRate}%):</span>
                             <span style={{ fontWeight: 600 }}>{formatCurrency(cgst)}</span>
                           </div>
                           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px', marginBottom: '6px', color: 'var(--text-secondary)' }}>
-                            <span>SGST ({effectiveGstRate / 2}%):</span>
+                            <span>SGST ({effectiveSgstRate}%):</span>
                             <span style={{ fontWeight: 600 }}>{formatCurrency(sgst)}</span>
                           </div>
                         </>
@@ -1265,6 +1194,16 @@ export default function InvoiceModal({
 
               <div className="invoice-grid-3" style={{ marginBottom: '10px' }}>
                 <div className="form-group">
+                  <label className="form-label" style={{ fontSize: '11px' }}>Account Name</label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    value={bankHolder}
+                    onChange={(e) => setBankHolder(e.target.value)}
+                    placeholder="Account Name"
+                  />
+                </div>
+                <div className="form-group">
                   <label className="form-label" style={{ fontSize: '11px' }}>Bank Name</label>
                   <input
                     type="text"
@@ -1284,6 +1223,9 @@ export default function InvoiceModal({
                     placeholder="e.g. 50200084920194"
                   />
                 </div>
+              </div>
+
+              <div className="invoice-grid-3">
                 <div className="form-group">
                   <label className="form-label" style={{ fontSize: '11px' }}>IFSC Code</label>
                   <input
@@ -1294,9 +1236,6 @@ export default function InvoiceModal({
                     placeholder="e.g. HDFC0001234"
                   />
                 </div>
-              </div>
-
-              <div className="invoice-grid-3">
                 <div className="form-group">
                   <label className="form-label" style={{ fontSize: '11px' }}>Branch Name</label>
                   <input
@@ -1305,16 +1244,6 @@ export default function InvoiceModal({
                     value={bankBranch}
                     onChange={(e) => setBankBranch(e.target.value)}
                     placeholder="Branch"
-                  />
-                </div>
-                <div className="form-group">
-                  <label className="form-label" style={{ fontSize: '11px' }}>Account Holder</label>
-                  <input
-                    type="text"
-                    className="form-control form-control-sm"
-                    value={bankHolder}
-                    onChange={(e) => setBankHolder(e.target.value)}
-                    placeholder="Holder Name"
                   />
                 </div>
                 <div className="form-group">
@@ -1328,6 +1257,80 @@ export default function InvoiceModal({
                   />
                 </div>
               </div>
+            </div>
+
+            {/* Editable Terms & Conditions Section */}
+            <div
+              style={{
+                border: '1px solid var(--border-light)',
+                borderRadius: '8px',
+                padding: '16px',
+                marginBottom: '16px',
+                backgroundColor: '#ffffff'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <FileText size={16} style={{ color: 'var(--color-primary)' }} />
+                  <h3 style={{ fontSize: '14px', fontWeight: 700, margin: 0 }}>Terms &amp; Conditions</h3>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={addTerm}
+                >
+                  <Plus size={14} />
+                  Add Term
+                </button>
+              </div>
+
+              {termsList.length === 0 ? (
+                <div
+                  style={{
+                    padding: '14px',
+                    borderRadius: '6px',
+                    backgroundColor: '#f8fafc',
+                    border: '1px dashed #cbd5e1',
+                    textAlign: 'center',
+                    color: 'var(--text-secondary)',
+                    fontSize: '12.5px'
+                  }}
+                >
+                  No terms added. Click <strong>+ Add Term</strong> above to add custom terms &amp; conditions.
+                </div>
+              ) : (
+                termsList.map((termText, tIdx) => (
+                  <div
+                    key={tIdx}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      marginBottom: tIdx === termsList.length - 1 ? 0 : '8px'
+                    }}
+                  >
+                    <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', minWidth: '22px' }}>
+                      {tIdx + 1}.
+                    </span>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      placeholder="Enter term or condition (e.g. Payment due within 15 days)"
+                      value={termText}
+                      onChange={(e) => handleTermChange(tIdx, e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      style={{ color: 'var(--color-danger)' }}
+                      onClick={() => removeTerm(tIdx)}
+                      title="Remove term"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
 
             {/* Notes */}

@@ -32,8 +32,10 @@ export const invoiceService = {
   /**
    * Fetch next available document number
    */
-  async getNextNumber(docType = 'invoice') {
-    const res = await apiRequest(`/billing/next-number?type=${docType}`);
+  async getNextNumber(docType = 'invoice', issueDate = '') {
+    const params = new URLSearchParams({ type: docType });
+    if (issueDate) params.append('issue_date', issueDate);
+    const res = await apiRequest(`/billing/next-number?${params.toString()}`);
     return res.data?.next_number;
   },
 

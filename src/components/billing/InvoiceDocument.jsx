@@ -43,7 +43,7 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
     ? 'Services & Products Billing'
     : (hasProducts ? 'Products Billing' : 'IT Services Billing');
 
-  // Company details (Registered Address & Corporate Address, PAN removed)
+  // Company details (Corporate Address & Registered Office, PAN removed)
   const compName = invoice.company_name || company?.company_name || 'Apex Global Technologies Ltd.';
   const compTagline = company?.tagline || '';
   const compRegisteredAddress = company?.registered_address || invoice.company_address || company?.address || [
@@ -67,7 +67,28 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
   const bankHolder = invoice.bank_account_holder || company?.bank_account_holder || compName;
   const bankUpi = invoice.bank_upi_id || company?.bank_upi_id || '';
 
-  const hasBankDetails = Boolean(bankName || bankAccount || bankIfsc || bankUpi);
+  const hasBankDetails = Boolean(bankName || bankAccount || bankIfsc || bankBranch || bankUpi);
+
+  // Derive CGST / SGST percentages cleanly (supports custom independent CGST / SGST rates & 0%)
+  const taxableVal = Math.max(0, (Number(invoice.subtotal) || 0) - (Number(invoice.discount_amount) || 0));
+  const cgstAmt = Number(invoice.cgst_amount) || 0;
+  const sgstAmt = Number(invoice.sgst_amount) || 0;
+  const resolvedCgstRate = invoice.cgst_rate !== undefined && invoice.cgst_rate !== null
+    ? Number(invoice.cgst_rate)
+    : (taxableVal > 0 && Math.abs(cgstAmt - sgstAmt) > 0.01
+      ? Math.round((cgstAmt / taxableVal) * 10000) / 100
+      : Math.round(((Number(invoice.gst_rate ?? 0)) / 2) * 100) / 100);
+  const resolvedSgstRate = invoice.sgst_rate !== undefined && invoice.sgst_rate !== null
+    ? Number(invoice.sgst_rate)
+    : (taxableVal > 0 && Math.abs(cgstAmt - sgstAmt) > 0.01
+      ? Math.round((sgstAmt / taxableVal) * 10000) / 100
+      : Math.round(((Number(invoice.gst_rate ?? 0)) / 2) * 100) / 100);
+
+  // Parse Terms & Conditions lines
+  const termsLines = String(invoice.terms || '')
+    .split(/\r?\n/)
+    .map(t => t.trim())
+    .filter(Boolean);
 
   // Filter unwanted sentence from notes if present
   const cleanedNotes = (invoice.notes || '')
@@ -139,11 +160,11 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                 </div>
               )}
               <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a', marginTop: '8px', lineHeight: 1.55 }}>
-                {compRegisteredAddress && (
-                  <div><strong style={{ fontWeight: 800 }}>Registered Address:</strong> {compRegisteredAddress}</div>
-                )}
                 {compCorporateAddress && (
                   <div><strong style={{ fontWeight: 800 }}>Corporate Address:</strong> {compCorporateAddress}</div>
+                )}
+                {compRegisteredAddress && (
+                  <div><strong style={{ fontWeight: 800 }}>Registered Office:</strong> {compRegisteredAddress}</div>
                 )}
                 {compPhone && <div><strong style={{ fontWeight: 800 }}>Phone:</strong> {compPhone}</div>}
                 {compEmail && <div><strong style={{ fontWeight: 800 }}>Email:</strong> {compEmail}</div>}
@@ -378,7 +399,7 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                             borderRadius: '3px'
                           }}
                         >
-                          {item.sac_code || (isProduct ? '—' : '998314')}
+                          {item.sac_code || '—'}
                         </span>
                       </td>
                     )}
@@ -447,39 +468,39 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                   </div>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', fontWeight: 700, ...fontStyle }}>
                     <tbody>
-                      {bankName && (
-                        <tr>
-                          <td style={{ width: '115px', padding: '2px 0', color: '#1e293b', fontWeight: 700 }}>Bank Name:</td>
-                          <td style={{ padding: '2px 0', color: '#0f172a', fontWeight: 800 }}>{bankName}</td>
-                        </tr>
-                      )}
                       {bankHolder && (
                         <tr>
-                          <td style={{ width: '115px', padding: '2px 0', color: '#1e293b', fontWeight: 700 }}>Account Name:</td>
+                          <td style={{ width: '132px', padding: '2px 0', color: '#1e293b', fontWeight: 700 }}>Account Name:</td>
                           <td style={{ padding: '2px 0', color: '#0f172a', fontWeight: 800 }}>{bankHolder}</td>
+                        </tr>
+                      )}
+                      {bankName && (
+                        <tr>
+                          <td style={{ width: '132px', padding: '2px 0', color: '#1e293b', fontWeight: 700 }}>Bank Name:</td>
+                          <td style={{ padding: '2px 0', color: '#0f172a', fontWeight: 800 }}>{bankName}</td>
                         </tr>
                       )}
                       {bankAccount && (
                         <tr>
-                          <td style={{ width: '115px', padding: '2px 0', color: '#1e293b', fontWeight: 700 }}>Account No:</td>
+                          <td style={{ width: '132px', padding: '2px 0', color: '#1e293b', fontWeight: 700 }}>Account Number:</td>
                           <td style={{ padding: '2px 0', color: '#0f172a', fontWeight: 800 }}>{bankAccount}</td>
                         </tr>
                       )}
                       {bankIfsc && (
                         <tr>
-                          <td style={{ width: '115px', padding: '2px 0', color: '#1e293b', fontWeight: 700 }}>IFSC Code:</td>
+                          <td style={{ width: '132px', padding: '2px 0', color: '#1e293b', fontWeight: 700 }}>IFSC Code:</td>
                           <td style={{ padding: '2px 0', color: '#0f172a', fontWeight: 800 }}>{bankIfsc}</td>
                         </tr>
                       )}
                       {bankBranch && (
                         <tr>
-                          <td style={{ width: '115px', padding: '2px 0', color: '#1e293b', fontWeight: 700 }}>Branch:</td>
+                          <td style={{ width: '132px', padding: '2px 0', color: '#1e293b', fontWeight: 700 }}>Branch Name:</td>
                           <td style={{ padding: '2px 0', color: '#0f172a', fontWeight: 800 }}>{bankBranch}</td>
                         </tr>
                       )}
                       {bankUpi && (
                         <tr>
-                          <td style={{ width: '115px', padding: '2px 0', color: '#1e293b', fontWeight: 700 }}>UPI ID:</td>
+                          <td style={{ width: '132px', padding: '2px 0', color: '#1e293b', fontWeight: 700 }}>UPI ID:</td>
                           <td style={{ padding: '2px 0', color: '#0f172a', fontWeight: 800 }}>{bankUpi}</td>
                         </tr>
                       )}
@@ -534,7 +555,7 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                       {invoice.tax_type === 'igst' ? (
                         <tr>
                           <td style={{ padding: '6px 14px', fontSize: '13px', color: '#0f172a', fontWeight: 700 }}>
-                            IGST ({invoice.gst_rate ?? 18}%):
+                            IGST ({invoice.gst_rate ?? 0}%):
                           </td>
                           <td style={{ padding: '6px 14px', fontSize: '13px', textAlign: 'right', fontWeight: 800, color: '#0f172a' }}>
                             {formatCurrency(invoice.igst_amount ?? invoice.total_tax ?? 0, currencySymbol)}
@@ -544,7 +565,7 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                         <>
                           <tr>
                             <td style={{ padding: '5px 14px', fontSize: '13px', color: '#0f172a', fontWeight: 700 }}>
-                              CGST ({(invoice.gst_rate ?? 18) / 2}%):
+                              CGST ({resolvedCgstRate}%):
                             </td>
                             <td style={{ padding: '5px 14px', fontSize: '13px', textAlign: 'right', fontWeight: 800, color: '#0f172a' }}>
                               {formatCurrency(invoice.cgst_amount || 0, currencySymbol)}
@@ -552,7 +573,7 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                           </tr>
                           <tr>
                             <td style={{ padding: '5px 14px', fontSize: '13px', color: '#0f172a', fontWeight: 700 }}>
-                              SGST ({(invoice.gst_rate ?? 18) / 2}%):
+                              SGST ({resolvedSgstRate}%):
                             </td>
                             <td style={{ padding: '5px 14px', fontSize: '13px', textAlign: 'right', fontWeight: 800, color: '#0f172a' }}>
                               {formatCurrency(invoice.sgst_amount || 0, currencySymbol)}
@@ -592,7 +613,41 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
         </tbody>
       </table>
 
-      {/* 5. Authorized Signatory (Terms and Conditions completely removed) */}
+      {/* 5. Terms & Conditions */}
+      {termsLines.length > 0 && (
+        <div
+          style={{
+            marginTop: '18px',
+            border: '1px solid #cbd5e1',
+            borderRadius: '6px',
+            padding: '12px 16px',
+            backgroundColor: '#f9fafb',
+            ...fontStyle
+          }}
+        >
+          <div
+            style={{
+              fontSize: '12px',
+              fontWeight: 800,
+              textTransform: 'uppercase',
+              letterSpacing: '0.06em',
+              color: '#1e3a8a',
+              marginBottom: '6px'
+            }}
+          >
+            Terms &amp; Conditions
+          </div>
+          <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a', lineHeight: 1.55 }}>
+            {termsLines.map((line, i) => (
+              <div key={i} style={{ marginBottom: '3px' }}>
+                {/^\d+[\).\s]|^[•\-*]/.test(line) ? line : `${i + 1}. ${line}`}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 6. Authorized Signatory */}
       <div
         style={{
           marginTop: '36px',
