@@ -110,18 +110,18 @@ export default function InvoiceModal({
   const [clientPincode, setClientPincode] = useState('');
   const [clientGstin, setClientGstin] = useState('');
 
-  // Service Line Items
-  const [items, setItems] = useState([
-    {
-      id: 1,
-      service_title: 'Website Development',
-      description: 'Custom responsive web application design, frontend architecture, and deployment.',
-      sac_code: '998314',
-      qty: 1,
-      rate: 50000,
-      amount: 50000
-    }
-  ]);
+  // Service Line Items (starts with 1 blank unselected item, ₹0.00)
+  const createBlankItem = (gstMode = true) => ({
+    id: Date.now() + Math.random(),
+    service_title: '',
+    description: '',
+    sac_code: gstMode ? '998314' : '',
+    qty: 1,
+    rate: '',
+    amount: 0
+  });
+
+  const [items, setItems] = useState(() => [createBlankItem(true)]);
 
   // Tax & Discount Details
   const [taxType, setTaxType] = useState('cgst_sgst'); // 'cgst_sgst' or 'igst'
@@ -187,18 +187,17 @@ export default function InvoiceModal({
           parsedItems = [];
         }
       }
-      setItems(parsedItems.length > 0 ? parsedItems : [{
-        id: 1,
-        service_title: 'Website Development',
-        description: '',
-        sac_code: '998314',
-        qty: 1,
-        rate: 0,
-        amount: 0
-      }]);
+      setItems(parsedItems.length > 0 ? parsedItems.map((it, idx) => ({
+        ...it,
+        id: it.id || idx + 1,
+        qty: it.qty ?? 1,
+        rate: it.rate ?? 0,
+        amount: Math.round((parseFloat(it.qty ?? 1) || 0) * (parseFloat(it.rate ?? 0) || 0) * 100) / 100
+      })) : []);
 
       setTaxType(editingInvoice.tax_type === 'igst' ? 'igst' : 'cgst_sgst');
-      setGstRate(parseFloat(editingInvoice.gst_rate) || 18);
+      const parsedEditGst = parseFloat(editingInvoice.gst_rate);
+      setGstRate(Number.isNaN(parsedEditGst) ? 18 : parsedEditGst);
       if (parseFloat(editingInvoice.discount_rate) > 0) {
         setDiscountType('percent');
         setDiscountValue(editingInvoice.discount_rate);
@@ -238,17 +237,7 @@ export default function InvoiceModal({
       setClientPincode('');
       setClientGstin('');
 
-      setItems([
-        {
-          id: 1,
-          service_title: 'Website Development',
-          description: 'Custom responsive web application design, frontend architecture, and deployment.',
-          sac_code: '998314',
-          qty: 1,
-          rate: 50000,
-          amount: 50000
-        }
-      ]);
+      setItems([createBlankItem(true)]);
 
       setTaxType('cgst_sgst');
       setGstRate(18);
@@ -295,8 +284,8 @@ export default function InvoiceModal({
       const item = { ...updated[index], [field]: value };
 
       if (field === 'qty' || field === 'rate') {
-        const q = parseFloat(field === 'qty' ? value : item.qty) || 0;
-        const r = parseFloat(field === 'rate' ? value : item.rate) || 0;
+        const q = Math.max(0, parseFloat(field === 'qty' ? value : item.qty) || 0);
+        const r = Math.max(0, parseFloat(field === 'rate' ? value : item.rate) || 0);
         item.amount = Math.round(q * r * 100) / 100;
       }
 
@@ -309,70 +298,78 @@ export default function InvoiceModal({
     const selected = serviceCatalog.find(s => s.title === serviceTitle);
     setItems(prev => {
       const updated = [...prev];
-      updated[index] = {
-        ...updated[index],
-        service_title: serviceTitle,
-        sac_code: billType === 'gst' ? (selected?.sac_code || '998314') : '',
-        description: selected?.description || updated[index].description || ''
-      };
+      if (!serviceTitle) {
+        updated[index] = {
+          ...updated[index],
+          service_title: '',
+          description: '',
+          rate: '',
+          amount: 0
+        };
+      } else {
+        updated[index] = {
+          ...updated[index],
+          service_title: serviceTitle,
+          sac_code: billType === 'gst' ? (selected?.sac_code || updated[index].sac_code || '998314') : '',
+          description: selected?.description || ''
+        };
+      }
       return updated;
     });
   };
 
   const addItem = () => {
-    setItems(prev => [
-      ...prev,
-      {
-        id: Date.now(),
-        service_title: 'Custom Software Development',
-        description: 'Bespoke software architecture, business logic implementation, and API integration.',
-        sac_code: billType === 'gst' ? '998314' : '',
-        qty: 1,
-        rate: 0,
-        amount: 0
-      }
-    ]);
+    setItems(prev => [...prev, createBlankItem(billType === 'gst')]);
   };
 
   const removeItem = (index) => {
-    if (items.length <= 1) {
-      showToast?.('At least one service line item is required', 'warning');
-      return;
-    }
     setItems(prev => prev.filter((_, i) => i !== index));
   };
 
-  // Real-time calculation helpers
-  const subtotal = items.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
+  // Real-time calculation helpers (strictly derived from actual line items, ₹0.00 when empty)
+  const round2 = (num) => Math.round((Number(num) || 0) * 100) / 100;
+
+  const subtotal = round2(
+    items.reduce((sum, item) => {
+      const q = Math.max(0, parseFloat(item.qty) || 0);
+      const r = Math.max(0, parseFloat(item.rate) || 0);
+      return sum + round2(q * r);
+    }, 0)
+  );
 
   let discountAmount = 0;
-  if (discountType === 'percent') {
-    discountAmount = Math.round(((subtotal * (parseFloat(discountValue) || 0)) / 100) * 100) / 100;
-  } else {
-    discountAmount = Math.min(subtotal, parseFloat(discountValue) || 0);
+  if (subtotal > 0) {
+    if (discountType === 'percent') {
+      discountAmount = round2((subtotal * Math.max(0, parseFloat(discountValue) || 0)) / 100);
+      discountAmount = Math.min(subtotal, discountAmount);
+    } else {
+      discountAmount = round2(Math.min(subtotal, Math.max(0, parseFloat(discountValue) || 0)));
+    }
   }
 
-  const taxableAmount = Math.max(0, subtotal - discountAmount);
+  const taxableAmount = round2(Math.max(0, subtotal - discountAmount));
+
+  const parsedGstRate = parseFloat(gstRate);
+  const effectiveGstRate = Number.isNaN(parsedGstRate) ? 18 : parsedGstRate;
 
   let cgst = 0;
   let sgst = 0;
   let igst = 0;
   let totalTax = 0;
 
-  if (billType === 'gst') {
-    const rate = parseFloat(gstRate) || 18;
+  if (billType === 'gst' && taxableAmount > 0 && effectiveGstRate > 0) {
     if (taxType === 'igst') {
-      igst = Math.round(((taxableAmount * rate) / 100) * 100) / 100;
+      igst = round2((taxableAmount * effectiveGstRate) / 100);
       totalTax = igst;
     } else {
-      const half = rate / 2;
-      cgst = Math.round(((taxableAmount * half) / 100) * 100) / 100;
-      sgst = Math.round(((taxableAmount * half) / 100) * 100) / 100;
-      totalTax = Math.round((cgst + sgst) * 100) / 100;
+      const half = effectiveGstRate / 2;
+      cgst = round2((taxableAmount * half) / 100);
+      sgst = round2((taxableAmount * half) / 100);
+      totalTax = round2(cgst + sgst);
     }
   }
 
-  const grandTotal = Math.round((taxableAmount + totalTax) * 100) / 100;
+  const grandTotal = round2(taxableAmount + totalTax);
 
   // Form submit
   const handleSubmit = async (e) => {
@@ -383,8 +380,21 @@ export default function InvoiceModal({
       return;
     }
 
-    if (items.length === 0 || subtotal <= 0) {
-      showToast?.('Please enter at least one valid service with a charge.', 'error');
+    const validItems = items
+      .filter(it => it.service_title && String(it.service_title).trim() !== '')
+      .map(it => {
+        const qty = Math.max(1, parseFloat(it.qty) || 1);
+        const rate = Math.max(0, parseFloat(it.rate) || 0);
+        return {
+          ...it,
+          qty,
+          rate,
+          amount: round2(qty * rate)
+        };
+      });
+
+    if (validItems.length === 0 || subtotal <= 0) {
+      showToast?.('Please select at least one service and enter a valid price.', 'error');
       return;
     }
 
@@ -407,9 +417,9 @@ export default function InvoiceModal({
         client_state: clientState,
         client_pincode: clientPincode,
         client_gstin: clientGstin,
-        items,
+        items: validItems,
         tax_type: billType === 'gst' ? taxType : 'none',
-        gst_rate: billType === 'gst' ? gstRate : 0,
+        gst_rate: billType === 'gst' ? effectiveGstRate : 0,
         discount_rate: discountType === 'percent' ? parseFloat(discountValue) || 0 : 0,
         discount_amount: discountAmount,
         bank_name: bankName,
@@ -755,117 +765,143 @@ export default function InvoiceModal({
                 </button>
               </div>
 
-              {items.map((item, idx) => (
+              {items.length === 0 ? (
                 <div
-                  key={item.id || idx}
                   style={{
-                    padding: '12px',
+                    padding: '20px',
                     borderRadius: '6px',
                     backgroundColor: '#f8fafc',
-                    border: '1px solid #e2e8f0',
-                    marginBottom: '10px'
+                    border: '1px dashed #cbd5e1',
+                    textAlign: 'center',
+                    color: 'var(--text-secondary)',
+                    fontSize: '13px'
                   }}
                 >
-                  <div className="invoice-item-grid">
-                    {/* Service Preset Dropdown / Custom Input */}
-                    <div>
-                      <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
-                        Service Name
-                      </label>
-                      <select
-                        className="form-control form-control-sm"
-                        value={item.service_title}
-                        onChange={(e) => handleServiceSelect(idx, e.target.value)}
-                        style={{ fontWeight: 600 }}
-                      >
-                        {serviceCatalog.map((s, sIdx) => (
-                          <option key={sIdx} value={s.title}>{s.title}</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {billType === 'gst' ? (
-                      <div>
-                        <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
-                          SAC Code
-                        </label>
-                        <input
-                          type="text"
-                          className="form-control form-control-sm"
-                          value={item.sac_code || '998314'}
-                          onChange={(e) => handleItemChange(idx, 'sac_code', e.target.value)}
-                          placeholder="998314"
-                        />
-                      </div>
-                    ) : (
-                      <div>
-                        <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
-                          Unit / Type
-                        </label>
-                        <input
-                          type="text"
-                          className="form-control form-control-sm"
-                          value={item.unit || 'Project'}
-                          onChange={(e) => handleItemChange(idx, 'unit', e.target.value)}
-                          placeholder="Project / Month"
-                        />
-                      </div>
-                    )}
-
-                    <div>
-                      <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
-                        Qty / Sprints
-                      </label>
-                      <input
-                        type="number"
-                        min="1"
-                        step="1"
-                        className="form-control form-control-sm"
-                        value={item.qty}
-                        onChange={(e) => handleItemChange(idx, 'qty', e.target.value)}
-                      />
-                    </div>
-
-                    <div>
-                      <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
-                        Service Charge (₹)
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="100"
-                        className="form-control form-control-sm"
-                        value={item.rate}
-                        onChange={(e) => handleItemChange(idx, 'rate', e.target.value)}
-                      />
-                    </div>
-
-                    <div style={{ textAlign: 'center', paddingTop: '16px' }}>
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        style={{ color: 'var(--color-danger)' }}
-                        onClick={() => removeItem(idx)}
-                        title="Remove service"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Scope description for the service */}
-                  <div>
-                    <input
-                      type="text"
-                      className="form-control form-control-sm"
-                      placeholder="Detailed scope/features (e.g. React frontend, Node.js API, 3 review rounds)"
-                      value={item.description || ''}
-                      onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
-                      style={{ fontSize: '12px' }}
-                    />
-                  </div>
+                  No services selected. Click <strong>+ Add Service</strong> above to add a service and calculate totals.
                 </div>
-              ))}
+              ) : (
+                items.map((item, idx) => {
+                  const hasCustomTitle =
+                    item.service_title &&
+                    !serviceCatalog.some(s => s.title === item.service_title);
+                  return (
+                    <div
+                      key={item.id || idx}
+                      style={{
+                        padding: '12px',
+                        borderRadius: '6px',
+                        backgroundColor: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                        marginBottom: '10px'
+                      }}
+                    >
+                      <div className="invoice-item-grid">
+                        {/* Service Preset Dropdown */}
+                        <div>
+                          <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
+                            Service Name
+                          </label>
+                          <select
+                            className="form-control form-control-sm"
+                            value={item.service_title || ''}
+                            onChange={(e) => handleServiceSelect(idx, e.target.value)}
+                            style={{ fontWeight: 600 }}
+                          >
+                            <option value="">-- Select Service --</option>
+                            {hasCustomTitle && (
+                              <option value={item.service_title}>{item.service_title}</option>
+                            )}
+                            {serviceCatalog.map((s, sIdx) => (
+                              <option key={sIdx} value={s.title}>{s.title}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {billType === 'gst' ? (
+                          <div>
+                            <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
+                              SAC Code
+                            </label>
+                            <input
+                              type="text"
+                              className="form-control form-control-sm"
+                              value={item.sac_code ?? ''}
+                              onChange={(e) => handleItemChange(idx, 'sac_code', e.target.value)}
+                              placeholder="998314"
+                            />
+                          </div>
+                        ) : (
+                          <div>
+                            <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
+                              Unit / Type
+                            </label>
+                            <input
+                              type="text"
+                              className="form-control form-control-sm"
+                              value={item.unit || 'Project'}
+                              onChange={(e) => handleItemChange(idx, 'unit', e.target.value)}
+                              placeholder="Project / Month"
+                            />
+                          </div>
+                        )}
+
+                        <div>
+                          <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
+                            Qty / Sprints
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            step="1"
+                            className="form-control form-control-sm"
+                            value={item.qty}
+                            onChange={(e) => handleItemChange(idx, 'qty', e.target.value)}
+                          />
+                        </div>
+
+                        <div>
+                          <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
+                            Service Charge (₹)
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            placeholder="0.00"
+                            className="form-control form-control-sm"
+                            value={item.rate}
+                            onChange={(e) => handleItemChange(idx, 'rate', e.target.value)}
+                          />
+                        </div>
+
+                        <div style={{ textAlign: 'center', paddingTop: '16px' }}>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            style={{ color: 'var(--color-danger)' }}
+                            onClick={() => removeItem(idx)}
+                            title="Remove service"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Scope description for the service */}
+                      <div>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          placeholder="Detailed scope/features (e.g. React frontend, Node.js API, 3 review rounds)"
+                          value={item.description || ''}
+                          onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
+                          style={{ fontSize: '12px' }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
 
             {/* Calculations & Taxes Grid */}
@@ -991,17 +1027,17 @@ export default function InvoiceModal({
                     <>
                       {taxType === 'igst' ? (
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px', marginBottom: '6px', color: 'var(--text-secondary)' }}>
-                          <span>IGST ({gstRate}%):</span>
+                          <span>IGST ({effectiveGstRate}%):</span>
                           <span style={{ fontWeight: 600 }}>{formatCurrency(igst)}</span>
                         </div>
                       ) : (
                         <>
                           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px', marginBottom: '6px', color: 'var(--text-secondary)' }}>
-                            <span>CGST ({gstRate / 2}%):</span>
+                            <span>CGST ({effectiveGstRate / 2}%):</span>
                             <span style={{ fontWeight: 600 }}>{formatCurrency(cgst)}</span>
                           </div>
                           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px', marginBottom: '6px', color: 'var(--text-secondary)' }}>
-                            <span>SGST ({gstRate / 2}%):</span>
+                            <span>SGST ({effectiveGstRate / 2}%):</span>
                             <span style={{ fontWeight: 600 }}>{formatCurrency(sgst)}</span>
                           </div>
                         </>

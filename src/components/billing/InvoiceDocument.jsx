@@ -503,17 +503,17 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                       {invoice.tax_type === 'igst' ? (
                         <tr>
                           <td style={{ padding: '6px 14px', fontSize: '12.5px', color: '#4b5563', fontWeight: 600 }}>
-                            IGST ({invoice.gst_rate || 18}%):
+                            IGST ({invoice.gst_rate ?? 18}%):
                           </td>
                           <td style={{ padding: '6px 14px', fontSize: '12.5px', textAlign: 'right', fontWeight: 700, color: '#111827' }}>
-                            {formatCurrency(invoice.igst_amount || invoice.total_tax || 0, currencySymbol)}
+                            {formatCurrency(invoice.igst_amount ?? invoice.total_tax ?? 0, currencySymbol)}
                           </td>
                         </tr>
                       ) : (
                         <>
                           <tr>
                             <td style={{ padding: '5px 14px', fontSize: '12.5px', color: '#4b5563', fontWeight: 600 }}>
-                              CGST ({(invoice.gst_rate || 18) / 2}%):
+                              CGST ({(invoice.gst_rate ?? 18) / 2}%):
                             </td>
                             <td style={{ padding: '5px 14px', fontSize: '12.5px', textAlign: 'right', fontWeight: 700, color: '#111827' }}>
                               {formatCurrency(invoice.cgst_amount || 0, currencySymbol)}
@@ -521,7 +521,7 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                           </tr>
                           <tr>
                             <td style={{ padding: '5px 14px', fontSize: '12.5px', color: '#4b5563', fontWeight: 600 }}>
-                              SGST ({(invoice.gst_rate || 18) / 2}%):
+                              SGST ({(invoice.gst_rate ?? 18) / 2}%):
                             </td>
                             <td style={{ padding: '5px 14px', fontSize: '12.5px', textAlign: 'right', fontWeight: 700, color: '#111827' }}>
                               {formatCurrency(invoice.sgst_amount || 0, currencySymbol)}

@@ -10,12 +10,12 @@ import { paymentService } from '../../services/paymentService';
 import { formatCurrency } from '../../utils/formatters';
 
 const IT_SERVICES_PRESETS = [
-  { title: 'Custom Web Application Development', sac: '998314', defaultPrice: 25000 },
-  { title: 'Mobile App Development (iOS & Android)', sac: '998314', defaultPrice: 40000 },
-  { title: 'Cloud Infrastructure & DevOps Setup', sac: '998315', defaultPrice: 20000 },
-  { title: 'UI/UX Design & Prototyping', sac: '998314', defaultPrice: 15000 },
-  { title: 'SEO & Digital Marketing Retainer', sac: '998313', defaultPrice: 12000 },
-  { title: 'Annual IT Software Maintenance (AMC)', sac: '998316', defaultPrice: 18000 }
+  { title: 'Custom Web Application Development', sac: '998314' },
+  { title: 'Mobile App Development (iOS & Android)', sac: '998314' },
+  { title: 'Cloud Infrastructure & DevOps Setup', sac: '998315' },
+  { title: 'UI/UX Design & Prototyping', sac: '998314' },
+  { title: 'SEO & Digital Marketing Retainer', sac: '998313' },
+  { title: 'Annual IT Software Maintenance (AMC)', sac: '998316' }
 ];
 
 export default function RazorpayCheckoutModal({
@@ -29,13 +29,13 @@ export default function RazorpayCheckoutModal({
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
 
-  // Form State
+  // Form State (zero hardcoded financial defaults)
   const [formData, setFormData] = useState({
-    amount: '15000',
+    amount: '',
     billType: 'gst', // 'gst' or 'non_gst'
-    serviceTitle: IT_SERVICES_PRESETS[0].title,
-    serviceDescription: 'End-to-end full stack web application development and cloud hosting.',
-    sacCode: IT_SERVICES_PRESETS[0].sac,
+    serviceTitle: '',
+    serviceDescription: '',
+    sacCode: '998314',
     clientName: '',
     clientCompany: '',
     clientEmail: '',
@@ -69,16 +69,16 @@ export default function RazorpayCheckoutModal({
   if (!isOpen) return null;
 
   const handlePresetChange = (e) => {
-    const selected = IT_SERVICES_PRESETS.find(p => p.title === e.target.value);
+    const val = e.target.value;
+    const selected = IT_SERVICES_PRESETS.find(p => p.title === val);
     if (selected) {
       setFormData(prev => ({
         ...prev,
         serviceTitle: selected.title,
-        sacCode: selected.sac,
-        amount: String(selected.defaultPrice)
+        sacCode: selected.sac
       }));
     } else {
-      setFormData(prev => ({ ...prev, serviceTitle: e.target.value }));
+      setFormData(prev => ({ ...prev, serviceTitle: val === 'Custom IT Service' ? '' : val }));
     }
   };
 
@@ -86,12 +86,15 @@ export default function RazorpayCheckoutModal({
     setFormData(prev => ({ ...prev, [field]: value }));
   };
 
-  // Calculations for summary card
-  const amountVal = parseFloat(formData.amount) || 0;
+  // Dynamic calculations for summary card (₹0.00 when empty)
+  const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const amountVal = Math.max(0, parseFloat(formData.amount) || 0);
   const isGst = formData.billType === 'gst';
-  const subtotal = isGst ? Math.round((amountVal / 1.18) * 100) / 100 : amountVal;
-  const gstAmount = isGst ? Math.round((amountVal - subtotal) * 100) / 100 : 0;
-  const grandTotal = amountVal;
+  const subtotal = isGst ? round2(amountVal / 1.18) : round2(amountVal);
+  const cgstAmount = isGst ? round2(subtotal * 0.09) : 0;
+  const sgstAmount = isGst ? round2(subtotal * 0.09) : 0;
+  const gstAmount = isGst ? round2(cgstAmount + sgstAmount) : 0;
+  const grandTotal = isGst ? round2(subtotal + gstAmount) : round2(amountVal);
 
   const handleInitiatePayment = async (e) => {
     e.preventDefault();
@@ -418,7 +421,7 @@ export default function RazorpayCheckoutModal({
                   >
                     {IT_SERVICES_PRESETS.map((p, idx) => (
                       <option key={idx} value={p.title}>
-                        {p.title} (SAC: {p.sac}) - ₹{p.defaultPrice}
+                        {p.title} (SAC: {p.sac})
                       </option>
                     ))}
                     <option value="Custom IT Service">Custom Service (Enter Below)</option>
@@ -485,10 +488,20 @@ export default function RazorpayCheckoutModal({
                     <strong style={{ color: '#1e293b' }}>{formatCurrency(subtotal)}</strong>
                   </div>
                   {isGst && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px', color: '#1d4ed8' }}>
-                      <span>GST (18% Total):</span>
-                      <strong>+{formatCurrency(gstAmount)}</strong>
-                    </div>
+                    <>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#64748b' }}>
+                        <span>CGST (9%):</span>
+                        <span>{formatCurrency(cgstAmount)}</span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#64748b' }}>
+                        <span>SGST (9%):</span>
+                        <span>{formatCurrency(sgstAmount)}</span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px', color: '#1d4ed8' }}>
+                        <span>Total GST Tax:</span>
+                        <strong>+{formatCurrency(gstAmount)}</strong>
+                      </div>
+                    </>
                   )}
                   <div
                     style={{
@@ -502,7 +515,7 @@ export default function RazorpayCheckoutModal({
                       marginTop: '4px'
                     }}
                   >
-                    <span>Customer Pays:</span>
+                    <span>Grand Total:</span>
                     <span style={{ color: '#2563eb' }}>{formatCurrency(grandTotal)}</span>
                   </div>
                 </div>
