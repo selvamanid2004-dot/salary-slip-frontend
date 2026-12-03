@@ -12,6 +12,8 @@ import { checkServerHealth } from '../services/api';
 export default function Settings({ showToast, onCompanyUpdated }) {
   const [formData, setFormData] = useState({
     company_name: '',
+    registered_address: '',
+    corporate_address: '',
     address: '',
     address_line1: '',
     mobile_number: '',
@@ -45,10 +47,13 @@ export default function Settings({ showToast, onCompanyUpdated }) {
       ]);
 
       if (company) {
+        const regAddr = company.registered_address || company.address || company.address_line1 || '';
         setFormData({
           company_name: company.company_name || '',
-          address: company.address || company.address_line1 || '',
-          address_line1: company.address_line1 || company.address || '',
+          registered_address: regAddr,
+          corporate_address: company.corporate_address || '',
+          address: regAddr,
+          address_line1: regAddr,
           mobile_number: company.mobile_number || company.phone || '',
           phone: company.phone || company.mobile_number || '',
           email: company.email || '',
@@ -117,7 +122,8 @@ export default function Settings({ showToast, onCompanyUpdated }) {
       setSaving(true);
       const payload = {
         ...formData,
-        address_line1: formData.address,
+        address: formData.registered_address,
+        address_line1: formData.registered_address,
         phone: formData.mobile_number
       };
       const updated = await companyService.updateCompany(payload);
@@ -234,20 +240,36 @@ export default function Settings({ showToast, onCompanyUpdated }) {
               />
             </div>
 
-            {/* Company Address */}
-            <div className="form-group" style={{ marginBottom: '18px' }}>
-              <label className="form-label">
-                Address <span className="req">*</span>
-              </label>
-              <input
-                type="text"
-                name="address"
-                className="form-control"
-                value={formData.address}
-                onChange={handleChange}
-                placeholder="e.g. Tower 4, Cyber City Phase 2, Gurugram, Haryana - 122002"
-                required
-              />
+            {/* Company Addresses: Registered Address & Corporate Address */}
+            <div className="form-row">
+              <div className="form-group">
+                <label className="form-label">
+                  Registered Address <span className="req">*</span>
+                </label>
+                <textarea
+                  rows={2}
+                  name="registered_address"
+                  className="form-control"
+                  value={formData.registered_address}
+                  onChange={handleChange}
+                  placeholder="e.g. Tower 4, Cyber City Phase 2, Gurugram, Haryana - 122002"
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">
+                  Corporate Address
+                </label>
+                <textarea
+                  rows={2}
+                  name="corporate_address"
+                  className="form-control"
+                  value={formData.corporate_address}
+                  onChange={handleChange}
+                  placeholder="e.g. Plot 12, Tech Park, Guindy, Chennai, Tamil Nadu - 600032"
+                />
+              </div>
             </div>
 
             {/* Mobile Number & Email */}

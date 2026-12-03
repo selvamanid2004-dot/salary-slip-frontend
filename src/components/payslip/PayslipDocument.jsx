@@ -61,7 +61,8 @@ export default function PayslipDocument({ payroll, employee, company }) {
   const totalDeductions = Number(payroll.total_deductions) || 0;
   const netSalary = Math.max(0, grossEarnings - totalDeductions);
 
-  const companyAddress = comp.address || comp.address_line1 || 'Company Address';
+  const registeredAddress = comp.registered_address || comp.address || comp.address_line1 || 'Company Address';
+  const corporateAddress = comp.corporate_address || '';
   const companyMobile = comp.mobile_number || comp.phone || '';
 
   return (
@@ -111,12 +112,17 @@ export default function PayslipDocument({ payroll, employee, company }) {
             <h1 style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a', margin: '0 0 4px 0' }}>
               {comp.company_name}
             </h1>
-            <p style={{ fontSize: '12px', color: '#475569', margin: '2px 0' }}>
-              <strong>Address:</strong> {companyAddress}
+            <p style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a', margin: '2px 0' }}>
+              <strong style={{ fontWeight: 800 }}>Registered Address:</strong> {registeredAddress}
             </p>
+            {corporateAddress && (
+              <p style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a', margin: '2px 0' }}>
+                <strong style={{ fontWeight: 800 }}>Corporate Address:</strong> {corporateAddress}
+              </p>
+            )}
             {companyMobile && (
-              <p style={{ fontSize: '12px', color: '#475569', margin: '2px 0' }}>
-                <strong>Mobile Number:</strong> {companyMobile}
+              <p style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a', margin: '2px 0' }}>
+                <strong style={{ fontWeight: 800 }}>Mobile Number:</strong> {companyMobile}
               </p>
             )}
           </div>

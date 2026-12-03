@@ -21,7 +21,6 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
 
   const docNumberLabel = isQuotation ? 'Quotation No:' : 'Invoice No:';
   const dateLabel = isQuotation ? 'Date:' : 'Invoice Date:';
-  const dueDateLabel = isQuotation ? 'Valid Until:' : 'Due Date:';
 
   const currencySymbol = invoice.currency_symbol || company?.currency_symbol || '₹';
 
@@ -37,20 +36,20 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
     }
   }
 
-  // Company details
+  // Company details (Registered Address & Corporate Address, PAN removed)
   const compName = invoice.company_name || company?.company_name || 'Apex Global Technologies Ltd.';
   const compTagline = company?.tagline || '';
-  const compAddress = invoice.company_address || company?.address || [
+  const compRegisteredAddress = company?.registered_address || invoice.company_address || company?.address || [
     company?.address_line1,
     company?.address_line2,
     company?.city,
     company?.state,
     company?.postal_code
   ].filter(Boolean).join(', ');
+  const compCorporateAddress = company?.corporate_address || '';
   const compPhone = invoice.company_phone || company?.phone || company?.mobile_number || '';
   const compEmail = invoice.company_email || company?.email || '';
   const compGstin = invoice.company_gstin || company?.gst_number || '';
-  const compPan = invoice.company_pan || company?.pan_number || '';
   const compLogo = invoice.company_logo || company?.logo_url || '';
 
   // Bank details
@@ -83,7 +82,7 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
     }
   };
 
-  const fontStyle = { fontFamily: '"Times New Roman", Times, serif' };
+  const fontStyle = { fontFamily: '"Times New Roman", Times, serif', fontWeight: 700, color: '#0f172a' };
 
   return (
     <div
@@ -94,20 +93,20 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
         maxWidth: '800px',
         margin: '0 auto',
         backgroundColor: '#ffffff',
-        color: '#111827',
+        color: '#0f172a',
         ...fontStyle,
         padding: '36px 40px',
         boxSizing: 'border-box',
-        lineHeight: 1.45,
+        lineHeight: 1.5,
         borderRadius: '6px',
-        border: '1px solid #d1d5db'
+        border: '1px solid #cbd5e1'
       }}
     >
       {/* 1. Header: Company Info on left, Doc Title & Meta on right */}
       <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '16px', ...fontStyle }}>
         <tbody>
           <tr>
-            <td style={{ width: '56%', verticalAlign: 'top', paddingRight: '16px' }}>
+            <td style={{ width: '58%', verticalAlign: 'top', paddingRight: '16px' }}>
               {compLogo && (
                 <div style={{ marginBottom: '12px' }}>
                   <img
@@ -124,28 +123,32 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                   />
                 </div>
               )}
-              <div style={{ fontSize: '22px', fontWeight: 800, color: '#111827', letterSpacing: '0.01em', lineHeight: 1.2 }}>
+              <div style={{ fontSize: '23px', fontWeight: 900, color: '#0f172a', letterSpacing: '0.01em', lineHeight: 1.2 }}>
                 {compName}
               </div>
               {compTagline && (
-                <div style={{ fontSize: '13px', color: '#4b5563', fontStyle: 'italic', marginTop: '2px' }}>
+                <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#1e293b', fontStyle: 'italic', marginTop: '3px' }}>
                   {compTagline}
                 </div>
               )}
-              <div style={{ fontSize: '13px', color: '#374151', marginTop: '6px', lineHeight: 1.45 }}>
-                {compAddress && <div>{compAddress}</div>}
-                {compPhone && <div><strong>Phone:</strong> {compPhone}</div>}
-                {compEmail && <div><strong>Email:</strong> {compEmail}</div>}
-                {isGst && compGstin && <div><strong>GSTIN:</strong> {compGstin}</div>}
-                {compPan && <div><strong>PAN:</strong> {compPan}</div>}
+              <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a', marginTop: '8px', lineHeight: 1.55 }}>
+                {compRegisteredAddress && (
+                  <div><strong style={{ fontWeight: 800 }}>Registered Address:</strong> {compRegisteredAddress}</div>
+                )}
+                {compCorporateAddress && (
+                  <div><strong style={{ fontWeight: 800 }}>Corporate Address:</strong> {compCorporateAddress}</div>
+                )}
+                {compPhone && <div><strong style={{ fontWeight: 800 }}>Phone:</strong> {compPhone}</div>}
+                {compEmail && <div><strong style={{ fontWeight: 800 }}>Email:</strong> {compEmail}</div>}
+                {isGst && compGstin && <div><strong style={{ fontWeight: 800 }}>GSTIN:</strong> {compGstin}</div>}
               </div>
             </td>
 
-            <td style={{ width: '44%', verticalAlign: 'top', textAlign: 'right' }}>
+            <td style={{ width: '42%', verticalAlign: 'top', textAlign: 'right' }}>
               <div
                 style={{
-                  fontSize: '22px',
-                  fontWeight: 800,
+                  fontSize: '23px',
+                  fontWeight: 900,
                   letterSpacing: '0.04em',
                   color: isGst ? '#1e3a8a' : '#065f46',
                   textTransform: 'uppercase'
@@ -153,17 +156,17 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
               >
                 {docTitle}
               </div>
-              <div style={{ marginTop: '4px' }}>
+              <div style={{ marginTop: '5px' }}>
                 <span
                   style={{
                     display: 'inline-block',
                     backgroundColor: isGst ? '#eff6ff' : '#ecfdf5',
                     color: isGst ? '#1e40af' : '#047857',
-                    border: `1px solid ${isGst ? '#bfdbfe' : '#a7f3d0'}`,
-                    padding: '2px 8px',
+                    border: `1.5px solid ${isGst ? '#93c5fd' : '#6ee7b7'}`,
+                    padding: '3px 10px',
                     borderRadius: '3px',
-                    fontSize: '11px',
-                    fontWeight: 700,
+                    fontSize: '11.5px',
+                    fontWeight: 800,
                     textTransform: 'uppercase'
                   }}
                 >
@@ -171,39 +174,29 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                 </span>
               </div>
 
-              <table style={{ marginTop: '12px', marginLeft: 'auto', borderCollapse: 'collapse', fontSize: '13px', ...fontStyle }}>
+              <table style={{ marginTop: '14px', marginLeft: 'auto', borderCollapse: 'collapse', fontSize: '13.5px', ...fontStyle }}>
                 <tbody>
                   <tr>
-                    <td style={{ padding: '2px 6px', color: '#4b5563', fontWeight: 600, textAlign: 'right' }}>
+                    <td style={{ padding: '3px 6px', color: '#1e293b', fontWeight: 700, textAlign: 'right' }}>
                       {docNumberLabel}
                     </td>
-                    <td style={{ padding: '2px 6px', color: '#111827', fontWeight: 700, textAlign: 'right' }}>
+                    <td style={{ padding: '3px 6px', color: '#0f172a', fontWeight: 800, textAlign: 'right' }}>
                       {invoice.doc_number}
                     </td>
                   </tr>
                   <tr>
-                    <td style={{ padding: '2px 6px', color: '#4b5563', fontWeight: 600, textAlign: 'right' }}>
+                    <td style={{ padding: '3px 6px', color: '#1e293b', fontWeight: 700, textAlign: 'right' }}>
                       {dateLabel}
                     </td>
-                    <td style={{ padding: '2px 6px', color: '#111827', fontWeight: 700, textAlign: 'right' }}>
+                    <td style={{ padding: '3px 6px', color: '#0f172a', fontWeight: 800, textAlign: 'right' }}>
                       {formatDate(invoice.issue_date)}
                     </td>
                   </tr>
-                  {invoice.due_date && (
-                    <tr>
-                      <td style={{ padding: '2px 6px', color: '#4b5563', fontWeight: 600, textAlign: 'right' }}>
-                        {dueDateLabel}
-                      </td>
-                      <td style={{ padding: '2px 6px', color: '#111827', fontWeight: 700, textAlign: 'right' }}>
-                        {formatDate(invoice.due_date)}
-                      </td>
-                    </tr>
-                  )}
                   <tr>
-                    <td style={{ padding: '2px 6px', color: '#4b5563', fontWeight: 600, textAlign: 'right' }}>
+                    <td style={{ padding: '3px 6px', color: '#1e293b', fontWeight: 700, textAlign: 'right' }}>
                       Status:
                     </td>
-                    <td style={{ padding: '2px 6px', color: '#111827', fontWeight: 700, textAlign: 'right', textTransform: 'capitalize' }}>
+                    <td style={{ padding: '3px 6px', color: '#0f172a', fontWeight: 800, textAlign: 'right', textTransform: 'capitalize' }}>
                       {invoice.status || 'Draft'}
                     </td>
                   </tr>
@@ -233,34 +226,34 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
             >
               <div
                 style={{
-                  fontSize: '11px',
-                  fontWeight: 700,
+                  fontSize: '12px',
+                  fontWeight: 800,
                   letterSpacing: '0.08em',
                   textTransform: 'uppercase',
-                  color: '#4b5563',
+                  color: '#1e3a8a',
                   marginBottom: '6px'
                 }}
               >
                 Bill To / Client Details
               </div>
-              <div style={{ fontSize: '16px', fontWeight: 700, color: '#111827' }}>
+              <div style={{ fontSize: '16.5px', fontWeight: 800, color: '#0f172a' }}>
                 {invoice.client_name}
               </div>
               {invoice.client_company && (
-                <div style={{ fontSize: '13.5px', fontWeight: 600, color: '#374151', marginTop: '2px' }}>
+                <div style={{ fontSize: '14px', fontWeight: 700, color: '#1e293b', marginTop: '2px' }}>
                   {invoice.client_company}
                 </div>
               )}
-              <div style={{ fontSize: '13px', color: '#4b5563', marginTop: '5px', lineHeight: 1.45 }}>
+              <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#1e293b', marginTop: '5px', lineHeight: 1.5 }}>
                 {invoice.client_address && <div>{invoice.client_address}</div>}
                 {(invoice.client_city || invoice.client_state || invoice.client_pincode) && (
                   <div>
                     {[invoice.client_city, invoice.client_state, invoice.client_pincode].filter(Boolean).join(', ')}
                   </div>
                 )}
-                {invoice.client_phone && <div><strong>Phone:</strong> {invoice.client_phone}</div>}
-                {invoice.client_email && <div><strong>Email:</strong> {invoice.client_email}</div>}
-                {isGst && invoice.client_gstin && <div><strong>Client GSTIN:</strong> {invoice.client_gstin}</div>}
+                {invoice.client_phone && <div><strong style={{ fontWeight: 800 }}>Phone:</strong> {invoice.client_phone}</div>}
+                {invoice.client_email && <div><strong style={{ fontWeight: 800 }}>Email:</strong> {invoice.client_email}</div>}
+                {isGst && invoice.client_gstin && <div><strong style={{ fontWeight: 800 }}>Client GSTIN:</strong> {invoice.client_gstin}</div>}
               </div>
             </td>
 
@@ -269,29 +262,29 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                 width: '42%',
                 verticalAlign: 'top',
                 backgroundColor: '#f9fafb',
-                border: '1px solid #e5e7eb',
+                border: '1px solid #cbd5e1',
                 borderRadius: '6px',
                 padding: '14px 16px'
               }}
             >
               <div
                 style={{
-                  fontSize: '11px',
-                  fontWeight: 700,
+                  fontSize: '12px',
+                  fontWeight: 800,
                   letterSpacing: '0.08em',
                   textTransform: 'uppercase',
-                  color: '#4b5563',
+                  color: '#1e3a8a',
                   marginBottom: '6px'
                 }}
               >
                 IT Services Billing
               </div>
-              <div style={{ fontSize: '13px', color: '#374151', lineHeight: 1.55 }}>
-                <div><strong>Billing Type:</strong> {isGst ? 'GST Tax Invoice' : 'Non-GST Service Bill'}</div>
-                <div><strong>Currency:</strong> {currencySymbol} INR</div>
-                {isGst && <div><strong>SAC Code:</strong> 9983 (IT Services)</div>}
+              <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a', lineHeight: 1.6 }}>
+                <div><strong style={{ fontWeight: 800 }}>Billing Type:</strong> {isGst ? 'GST Tax Invoice' : 'Non-GST Service Bill'}</div>
+                <div><strong style={{ fontWeight: 800 }}>Currency:</strong> {currencySymbol} INR</div>
+                {isGst && <div><strong style={{ fontWeight: 800 }}>SAC Code:</strong> 9983 (IT Services)</div>}
                 {cleanedNotes && (
-                  <div style={{ marginTop: '8px', fontStyle: 'italic', color: '#4b5563', borderTop: '1px dashed #d1d5db', paddingTop: '6px' }}>
+                  <div style={{ marginTop: '8px', fontStyle: 'italic', fontWeight: 700, color: '#1e293b', borderTop: '1px dashed #cbd5e1', paddingTop: '6px' }}>
                     "{cleanedNotes}"
                   </div>
                 )}
@@ -324,15 +317,15 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                 borderBottom: '1px solid #e5e7eb'
               }}
             >
-              <td style={{ padding: '10px 8px', textAlign: 'center', color: '#4b5563', fontSize: '13px' }}>
+              <td style={{ padding: '10px 8px', textAlign: 'center', color: '#0f172a', fontWeight: 700, fontSize: '13.5px' }}>
                 {idx + 1}
               </td>
               <td style={{ padding: '10px 12px', verticalAlign: 'top' }}>
-                <div style={{ fontWeight: 700, color: '#111827', fontSize: '13.5px' }}>
+                <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '14px' }}>
                   {item.service_title}
                 </div>
                 {item.description && (
-                  <div style={{ fontSize: '12px', color: '#4b5563', marginTop: '3px', whiteSpace: 'pre-line' }}>
+                  <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#1e293b', marginTop: '3px', whiteSpace: 'pre-line' }}>
                     {item.description}
                   </div>
                 )}
@@ -342,11 +335,11 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                   <span
                     style={{
                       display: 'inline-block',
-                      fontSize: '11px',
-                      fontWeight: 600,
-                      backgroundColor: '#f3f4f6',
-                      color: '#374151',
-                      padding: '1px 6px',
+                      fontSize: '12px',
+                      fontWeight: 800,
+                      backgroundColor: '#f1f5f9',
+                      color: '#0f172a',
+                      padding: '2px 7px',
                       borderRadius: '3px'
                     }}
                   >
@@ -354,13 +347,13 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                   </span>
                 </td>
               )}
-              <td style={{ padding: '10px 8px', textAlign: 'center', verticalAlign: 'top', fontSize: '13px' }}>
+              <td style={{ padding: '10px 8px', textAlign: 'center', verticalAlign: 'top', fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>
                 {item.qty || 1}
               </td>
-              <td style={{ padding: '10px 12px', textAlign: 'right', verticalAlign: 'top', fontSize: '13px' }}>
+              <td style={{ padding: '10px 12px', textAlign: 'right', verticalAlign: 'top', fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>
                 {formatCurrency(item.rate || 0, currencySymbol)}
               </td>
-              <td style={{ padding: '10px 12px', textAlign: 'right', verticalAlign: 'top', fontWeight: 700, color: '#111827', fontSize: '13.5px' }}>
+              <td style={{ padding: '10px 12px', textAlign: 'right', verticalAlign: 'top', fontWeight: 800, color: '#0f172a', fontSize: '14px' }}>
                 {formatCurrency(item.amount || 0, currencySymbol)}
               </td>
             </tr>
@@ -384,10 +377,10 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                   marginBottom: '14px'
                 }}
               >
-                <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#4b5563' }}>
+                <div style={{ fontSize: '11.5px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#1e3a8a' }}>
                   Grand Total in Words
                 </div>
-                <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#111827', marginTop: '3px' }}>
+                <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', marginTop: '3px' }}>
                   {invoice.grand_total_in_words || 'Zero Rupees Only'}
                 </div>
               </div>
@@ -396,7 +389,7 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
               {hasBankDetails && (
                 <div
                   style={{
-                    border: '1px solid #d1d5db',
+                    border: '1px solid #cbd5e1',
                     borderRadius: '6px',
                     padding: '12px 14px',
                     backgroundColor: '#f9fafb'
@@ -404,8 +397,8 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                 >
                   <div
                     style={{
-                      fontSize: '11.5px',
-                      fontWeight: 700,
+                      fontSize: '12px',
+                      fontWeight: 800,
                       textTransform: 'uppercase',
                       letterSpacing: '0.06em',
                       color: '#1e3a8a',
@@ -414,42 +407,42 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                   >
                     Company Bank Account Details
                   </div>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', ...fontStyle }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', fontWeight: 700, ...fontStyle }}>
                     <tbody>
                       {bankName && (
                         <tr>
-                          <td style={{ width: '110px', padding: '2px 0', color: '#4b5563', fontWeight: 600 }}>Bank Name:</td>
-                          <td style={{ padding: '2px 0', color: '#111827', fontWeight: 700 }}>{bankName}</td>
+                          <td style={{ width: '115px', padding: '2px 0', color: '#1e293b', fontWeight: 700 }}>Bank Name:</td>
+                          <td style={{ padding: '2px 0', color: '#0f172a', fontWeight: 800 }}>{bankName}</td>
                         </tr>
                       )}
                       {bankHolder && (
                         <tr>
-                          <td style={{ width: '110px', padding: '2px 0', color: '#4b5563', fontWeight: 600 }}>Account Name:</td>
-                          <td style={{ padding: '2px 0', color: '#111827', fontWeight: 700 }}>{bankHolder}</td>
+                          <td style={{ width: '115px', padding: '2px 0', color: '#1e293b', fontWeight: 700 }}>Account Name:</td>
+                          <td style={{ padding: '2px 0', color: '#0f172a', fontWeight: 800 }}>{bankHolder}</td>
                         </tr>
                       )}
                       {bankAccount && (
                         <tr>
-                          <td style={{ width: '110px', padding: '2px 0', color: '#4b5563', fontWeight: 600 }}>Account No:</td>
-                          <td style={{ padding: '2px 0', color: '#111827', fontWeight: 700 }}>{bankAccount}</td>
+                          <td style={{ width: '115px', padding: '2px 0', color: '#1e293b', fontWeight: 700 }}>Account No:</td>
+                          <td style={{ padding: '2px 0', color: '#0f172a', fontWeight: 800 }}>{bankAccount}</td>
                         </tr>
                       )}
                       {bankIfsc && (
                         <tr>
-                          <td style={{ width: '110px', padding: '2px 0', color: '#4b5563', fontWeight: 600 }}>IFSC Code:</td>
-                          <td style={{ padding: '2px 0', color: '#111827', fontWeight: 700 }}>{bankIfsc}</td>
+                          <td style={{ width: '115px', padding: '2px 0', color: '#1e293b', fontWeight: 700 }}>IFSC Code:</td>
+                          <td style={{ padding: '2px 0', color: '#0f172a', fontWeight: 800 }}>{bankIfsc}</td>
                         </tr>
                       )}
                       {bankBranch && (
                         <tr>
-                          <td style={{ width: '110px', padding: '2px 0', color: '#4b5563', fontWeight: 600 }}>Branch:</td>
-                          <td style={{ padding: '2px 0', color: '#111827', fontWeight: 700 }}>{bankBranch}</td>
+                          <td style={{ width: '115px', padding: '2px 0', color: '#1e293b', fontWeight: 700 }}>Branch:</td>
+                          <td style={{ padding: '2px 0', color: '#0f172a', fontWeight: 800 }}>{bankBranch}</td>
                         </tr>
                       )}
                       {bankUpi && (
                         <tr>
-                          <td style={{ width: '110px', padding: '2px 0', color: '#4b5563', fontWeight: 600 }}>UPI ID:</td>
-                          <td style={{ padding: '2px 0', color: '#111827', fontWeight: 700 }}>{bankUpi}</td>
+                          <td style={{ width: '115px', padding: '2px 0', color: '#1e293b', fontWeight: 700 }}>UPI ID:</td>
+                          <td style={{ padding: '2px 0', color: '#0f172a', fontWeight: 800 }}>{bankUpi}</td>
                         </tr>
                       )}
                     </tbody>
@@ -473,8 +466,8 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
               >
                 <tbody>
                   <tr>
-                    <td style={{ padding: '8px 14px', fontSize: '13px', color: '#4b5563', fontWeight: 600 }}>Subtotal:</td>
-                    <td style={{ padding: '8px 14px', fontSize: '13px', textAlign: 'right', fontWeight: 700, color: '#111827' }}>
+                    <td style={{ padding: '8px 14px', fontSize: '13.5px', color: '#0f172a', fontWeight: 800 }}>Subtotal:</td>
+                    <td style={{ padding: '8px 14px', fontSize: '13.5px', textAlign: 'right', fontWeight: 800, color: '#0f172a' }}>
                       {formatCurrency(invoice.subtotal || 0, currencySymbol)}
                     </td>
                   </tr>
@@ -482,16 +475,16 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                   {parseFloat(invoice.discount_amount) > 0 && (
                     <>
                       <tr>
-                        <td style={{ padding: '6px 14px', fontSize: '12.5px', color: '#4b5563', fontWeight: 600 }}>
+                        <td style={{ padding: '6px 14px', fontSize: '13px', color: '#0f172a', fontWeight: 700 }}>
                           Discount {invoice.discount_rate > 0 ? `(${invoice.discount_rate}%)` : ''}:
                         </td>
-                        <td style={{ padding: '6px 14px', fontSize: '12.5px', textAlign: 'right', fontWeight: 700, color: '#dc2626' }}>
+                        <td style={{ padding: '6px 14px', fontSize: '13px', textAlign: 'right', fontWeight: 800, color: '#dc2626' }}>
                           -{formatCurrency(invoice.discount_amount, currencySymbol)}
                         </td>
                       </tr>
                       <tr>
-                        <td style={{ padding: '6px 14px', fontSize: '12.5px', color: '#4b5563', fontWeight: 600 }}>Taxable Amount:</td>
-                        <td style={{ padding: '6px 14px', fontSize: '12.5px', textAlign: 'right', fontWeight: 700, color: '#111827' }}>
+                        <td style={{ padding: '6px 14px', fontSize: '13px', color: '#0f172a', fontWeight: 800 }}>Taxable Amount:</td>
+                        <td style={{ padding: '6px 14px', fontSize: '13px', textAlign: 'right', fontWeight: 800, color: '#0f172a' }}>
                           {formatCurrency((invoice.subtotal || 0) - (invoice.discount_amount || 0), currencySymbol)}
                         </td>
                       </tr>
@@ -502,55 +495,55 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                     <>
                       {invoice.tax_type === 'igst' ? (
                         <tr>
-                          <td style={{ padding: '6px 14px', fontSize: '12.5px', color: '#4b5563', fontWeight: 600 }}>
+                          <td style={{ padding: '6px 14px', fontSize: '13px', color: '#0f172a', fontWeight: 700 }}>
                             IGST ({invoice.gst_rate ?? 18}%):
                           </td>
-                          <td style={{ padding: '6px 14px', fontSize: '12.5px', textAlign: 'right', fontWeight: 700, color: '#111827' }}>
+                          <td style={{ padding: '6px 14px', fontSize: '13px', textAlign: 'right', fontWeight: 800, color: '#0f172a' }}>
                             {formatCurrency(invoice.igst_amount ?? invoice.total_tax ?? 0, currencySymbol)}
                           </td>
                         </tr>
                       ) : (
                         <>
                           <tr>
-                            <td style={{ padding: '5px 14px', fontSize: '12.5px', color: '#4b5563', fontWeight: 600 }}>
+                            <td style={{ padding: '5px 14px', fontSize: '13px', color: '#0f172a', fontWeight: 700 }}>
                               CGST ({(invoice.gst_rate ?? 18) / 2}%):
                             </td>
-                            <td style={{ padding: '5px 14px', fontSize: '12.5px', textAlign: 'right', fontWeight: 700, color: '#111827' }}>
+                            <td style={{ padding: '5px 14px', fontSize: '13px', textAlign: 'right', fontWeight: 800, color: '#0f172a' }}>
                               {formatCurrency(invoice.cgst_amount || 0, currencySymbol)}
                             </td>
                           </tr>
                           <tr>
-                            <td style={{ padding: '5px 14px', fontSize: '12.5px', color: '#4b5563', fontWeight: 600 }}>
+                            <td style={{ padding: '5px 14px', fontSize: '13px', color: '#0f172a', fontWeight: 700 }}>
                               SGST ({(invoice.gst_rate ?? 18) / 2}%):
                             </td>
-                            <td style={{ padding: '5px 14px', fontSize: '12.5px', textAlign: 'right', fontWeight: 700, color: '#111827' }}>
+                            <td style={{ padding: '5px 14px', fontSize: '13px', textAlign: 'right', fontWeight: 800, color: '#0f172a' }}>
                               {formatCurrency(invoice.sgst_amount || 0, currencySymbol)}
                             </td>
                           </tr>
                         </>
                       )}
                       <tr>
-                        <td style={{ padding: '7px 14px', fontSize: '13px', color: '#1e3a8a', fontWeight: 700, borderTop: '1px solid #e5e7eb' }}>
+                        <td style={{ padding: '7px 14px', fontSize: '13.5px', color: '#1e3a8a', fontWeight: 800, borderTop: '1px solid #cbd5e1' }}>
                           Total GST:
                         </td>
-                        <td style={{ padding: '7px 14px', fontSize: '13px', textAlign: 'right', fontWeight: 700, color: '#1e3a8a', borderTop: '1px solid #e5e7eb' }}>
+                        <td style={{ padding: '7px 14px', fontSize: '13.5px', textAlign: 'right', fontWeight: 800, color: '#1e3a8a', borderTop: '1px solid #cbd5e1' }}>
                           {formatCurrency(invoice.total_tax || 0, currencySymbol)}
                         </td>
                       </tr>
                     </>
                   ) : (
                     <tr>
-                      <td colSpan={2} style={{ padding: '7px 14px', fontSize: '11.5px', color: '#047857', backgroundColor: '#ecfdf5', textAlign: 'center', fontWeight: 700 }}>
+                      <td colSpan={2} style={{ padding: '7px 14px', fontSize: '12px', color: '#047857', backgroundColor: '#ecfdf5', textAlign: 'center', fontWeight: 800 }}>
                         ✓ Non-GST Bill (Zero Tax Applied)
                       </td>
                     </tr>
                   )}
 
-                  <tr style={{ backgroundColor: '#111827', color: '#ffffff' }}>
-                    <td style={{ padding: '11px 14px', fontSize: '15px', fontWeight: 800 }}>
+                  <tr style={{ backgroundColor: '#0f172a', color: '#ffffff' }}>
+                    <td style={{ padding: '12px 14px', fontSize: '15.5px', fontWeight: 900 }}>
                       Grand Total:
                     </td>
-                    <td style={{ padding: '11px 14px', fontSize: '17px', fontWeight: 800, textAlign: 'right', color: '#ffffff' }}>
+                    <td style={{ padding: '12px 14px', fontSize: '18px', fontWeight: 900, textAlign: 'right', color: '#ffffff' }}>
                       {formatCurrency(invoice.grand_total || 0, currencySymbol)}
                     </td>
                   </tr>
@@ -573,11 +566,11 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
         }}
       >
         <div style={{ textAlign: 'right', minWidth: '220px' }}>
-          <div style={{ width: '180px', borderTop: '1px solid #4b5563', marginLeft: 'auto', marginBottom: '8px' }} />
-          <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#111827' }}>
+          <div style={{ width: '180px', borderTop: '1.5px solid #1e293b', marginLeft: 'auto', marginBottom: '8px' }} />
+          <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
             For {compName}
           </div>
-          <div style={{ fontSize: '12px', color: '#4b5563', marginTop: '2px' }}>
+          <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#1e293b', marginTop: '2px' }}>
             Authorized Signatory
           </div>
         </div>

@@ -96,7 +96,6 @@ export default function InvoiceModal({
   const [billType, setBillType] = useState('gst');
   const [docNumber, setDocNumber] = useState('');
   const [issueDate, setIssueDate] = useState(new Date().toISOString().split('T')[0]);
-  const [dueDate, setDueDate] = useState('');
   const [status, setStatus] = useState('draft');
 
   // Customer Details
@@ -164,7 +163,6 @@ export default function InvoiceModal({
       setBillType(editingInvoice.bill_type || 'gst');
       setDocNumber(editingInvoice.doc_number || '');
       setIssueDate(editingInvoice.issue_date ? editingInvoice.issue_date.split('T')[0] : '');
-      setDueDate(editingInvoice.due_date ? editingInvoice.due_date.split('T')[0] : '');
       setStatus(editingInvoice.status || 'draft');
 
       setClientName(editingInvoice.client_name || '');
@@ -220,12 +218,6 @@ export default function InvoiceModal({
       setDocType(currentDocType);
       setBillType('gst');
       setIssueDate(new Date().toISOString().split('T')[0]);
-
-      // Calculate default due date (15 days later for invoice, 30 days for quote)
-      const due = new Date();
-      due.setDate(due.getDate() + (currentDocType === 'quotation' ? 30 : 15));
-      setDueDate(due.toISOString().split('T')[0]);
-
       setStatus(currentDocType === 'quotation' ? 'draft' : 'unpaid');
       setClientName('');
       setClientCompany('');
@@ -406,7 +398,7 @@ export default function InvoiceModal({
         bill_type: billType,
         doc_number: docNumber,
         issue_date: issueDate,
-        due_date: dueDate || null,
+        due_date: null,
         status,
         client_name: clientName,
         client_company: clientCompany,
@@ -552,7 +544,7 @@ export default function InvoiceModal({
             </div>
 
             {/* Document Metadata Row */}
-            <div className="invoice-grid-4" style={{ marginBottom: '20px' }}>
+            <div className="invoice-grid-3" style={{ marginBottom: '20px' }}>
               <div className="form-group">
                 <label className="form-label">
                   {docType === 'quotation' ? 'Quote #' : 'Invoice #'} <span className="req">*</span>
@@ -574,18 +566,6 @@ export default function InvoiceModal({
                   value={issueDate}
                   onChange={(e) => setIssueDate(e.target.value)}
                   required
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">
-                  {docType === 'quotation' ? 'Valid Until' : 'Due Date'}
-                </label>
-                <input
-                  type="date"
-                  className="form-control"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
                 />
               </div>
 
