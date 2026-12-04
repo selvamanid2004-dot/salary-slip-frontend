@@ -58,6 +58,13 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
   const compEmail = invoice.company_email || company?.email || '';
   const compGstin = invoice.company_gstin || company?.gst_number || '';
   const compLogo = invoice.company_logo || company?.logo_url || '';
+  const compStamp = (company && company.stamp_url !== undefined)
+    ? company.stamp_url
+    : (invoice.company_stamp || '');
+  const compSignature = (company && company.signature_url !== undefined)
+    ? company.signature_url
+    : (invoice.company_signature || '');
+  const hasStampOrSig = Boolean(compStamp || compSignature);
 
   // Bank details
   const bankName = invoice.bank_name || company?.bank_name || '';
@@ -164,8 +171,11 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
         termsMt: '8px',
         termsPad: '8px 12px',
         termsSize: '11px',
-        signMt: '10px',
-        signPt: '4px'
+        signMt: hasStampOrSig ? '6px' : '10px',
+        signPt: hasStampOrSig ? '2px' : '4px',
+        stampSize: '46px',
+        sigMaxH: '28px',
+        sigMaxW: '110px'
       }
     : isCompact
     ? {
@@ -190,8 +200,11 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
         termsMt: '10px',
         termsPad: '9px 14px',
         termsSize: '11.5px',
-        signMt: '14px',
-        signPt: '6px'
+        signMt: hasStampOrSig ? '8px' : '14px',
+        signPt: hasStampOrSig ? '4px' : '6px',
+        stampSize: '54px',
+        sigMaxH: '34px',
+        sigMaxW: '125px'
       }
     : {
         pad: '24px 32px',
@@ -215,8 +228,11 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
         termsMt: '14px',
         termsPad: '10px 14px',
         termsSize: '12px',
-        signMt: '20px',
-        signPt: '10px'
+        signMt: hasStampOrSig ? '12px' : '20px',
+        signPt: hasStampOrSig ? '6px' : '10px',
+        stampSize: '64px',
+        sigMaxH: '40px',
+        sigMaxW: '140px'
       };
 
   const fontStyle = { fontFamily: '"Times New Roman", Times, serif', fontWeight: 700, color: '#0f172a' };
@@ -806,8 +822,48 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
           ...fontStyle
         }}
       >
-        <div style={{ textAlign: 'right', minWidth: '210px' }}>
-          <div style={{ width: '170px', borderTop: '1.5px solid #1e293b', marginLeft: 'auto', marginBottom: '6px' }} />
+        <div style={{ textAlign: 'right', minWidth: hasStampOrSig ? '230px' : '210px' }}>
+          {hasStampOrSig && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'flex-end',
+                gap: '12px',
+                marginBottom: '6px'
+              }}
+            >
+              {compStamp && (
+                <img
+                  src={compStamp}
+                  alt="Company Stamp"
+                  style={{
+                    width: L.stampSize,
+                    height: L.stampSize,
+                    objectFit: 'contain',
+                    display: 'block',
+                    flexShrink: 0
+                  }}
+                />
+              )}
+              {compSignature && (
+                <img
+                  src={compSignature}
+                  alt="Authorized Signature"
+                  style={{
+                    maxHeight: L.sigMaxH,
+                    maxWidth: L.sigMaxW,
+                    width: 'auto',
+                    height: 'auto',
+                    objectFit: 'contain',
+                    display: 'block',
+                    flexShrink: 0
+                  }}
+                />
+              )}
+            </div>
+          )}
+          <div style={{ width: hasStampOrSig ? '220px' : '170px', borderTop: '1.5px solid #1e293b', marginLeft: 'auto', marginBottom: '6px' }} />
           <div style={{ fontSize: L.fontSize, fontWeight: 800, color: '#0f172a' }}>
             For {compName}
           </div>

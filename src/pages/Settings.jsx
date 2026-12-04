@@ -5,9 +5,36 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Building2, Save, Upload, X, Image as ImageIcon, Database, RefreshCw, CreditCard } from 'lucide-react';
+import { Building2, Save, Upload, X, Image as ImageIcon, Database, RefreshCw, CreditCard, Stamp, PenTool } from 'lucide-react';
 import { companyService } from '../services/companyService';
 import { checkServerHealth } from '../services/api';
+
+const BRANDING_MEDIA_FIELDS = [
+  {
+    field: 'logo_url',
+    label: 'Company Logo',
+    emptyLabel: 'No Logo',
+    actionLabel: 'Logo',
+    hint: 'Supports PNG, JPG, SVG, or WebP up to 5MB. Appears on payslips, invoices, and quotations.',
+    icon: ImageIcon
+  },
+  {
+    field: 'stamp_url',
+    label: 'Company Stamp',
+    emptyLabel: 'No Stamp',
+    actionLabel: 'Stamp',
+    hint: 'Transparent PNG or JPG up to 5MB. Automatically stamped neatly in the signature area of documents.',
+    icon: Stamp
+  },
+  {
+    field: 'signature_url',
+    label: 'Authorized Signature',
+    emptyLabel: 'No Signature',
+    actionLabel: 'Signature',
+    hint: 'Transparent PNG or JPG up to 5MB. Automatically placed above the Authorized Signatory line.',
+    icon: PenTool
+  }
+];
 
 export default function Settings({ showToast, onCompanyUpdated }) {
   const [formData, setFormData] = useState({
@@ -21,6 +48,8 @@ export default function Settings({ showToast, onCompanyUpdated }) {
     email: '',
     gst_number: '',
     logo_url: '',
+    stamp_url: '',
+    signature_url: '',
     bank_name: '',
     bank_account_no: '',
     bank_ifsc_code: '',
@@ -32,7 +61,7 @@ export default function Settings({ showToast, onCompanyUpdated }) {
   const [dbStatus, setDbStatus] = useState(null);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
-  const fileInputRef = useRef(null);
+  const mediaInputRefs = useRef({});
 
   useEffect(() => {
     loadData();
@@ -59,6 +88,8 @@ export default function Settings({ showToast, onCompanyUpdated }) {
           email: company.email || '',
           gst_number: company.gst_number || '',
           logo_url: company.logo_url || '',
+          stamp_url: company.stamp_url || '',
+          signature_url: company.signature_url || '',
           bank_name: company.bank_name || '',
           bank_account_no: company.bank_account_no || '',
           bank_ifsc_code: company.bank_ifsc_code || '',
@@ -82,8 +113,8 @@ export default function Settings({ showToast, onCompanyUpdated }) {
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
-  // Handle Logo Upload (Converts to Base64 Data URL)
-  const handleLogoUpload = (e) => {
+  // Shared handler for Logo, Stamp & Signature image uploads (Base64 Data URL)
+  const handleMediaUpload = (field, label, e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -93,7 +124,7 @@ export default function Settings({ showToast, onCompanyUpdated }) {
     }
 
     if (file.size > 5 * 1024 * 1024) {
-      showToast('Logo file size must be less than 5MB', 'error');
+      showToast(`${label} file size must be less than 5MB`, 'error');
       return;
     }
 
@@ -102,17 +133,17 @@ export default function Settings({ showToast, onCompanyUpdated }) {
       const base64Url = uploadEvent.target.result;
       setFormData(prev => ({
         ...prev,
-        logo_url: base64Url
+        [field]: base64Url
       }));
-      showToast('Logo uploaded. Click "Save Company Settings" to apply.', 'success');
+      showToast(`${label} uploaded. Click "Save Company Settings" to apply.`, 'success');
     };
     reader.readAsDataURL(file);
   };
 
-  const handleRemoveLogo = () => {
-    setFormData(prev => ({ ...prev, logo_url: '' }));
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
+  const handleRemoveMedia = (field) => {
+    setFormData(prev => ({ ...prev, [field]: '' }));
+    if (mediaInputRefs.current[field]) {
+      mediaInputRefs.current[field].value = '';
     }
   };
 
@@ -127,7 +158,7 @@ export default function Settings({ showToast, onCompanyUpdated }) {
         phone: formData.mobile_number
       };
       const updated = await companyService.updateCompany(payload);
-      showToast('Company details and logo saved successfully', 'success');
+      showToast('Company details, logo, stamp & signature saved successfully', 'success');
       if (onCompanyUpdated) onCompanyUpdated(updated);
     } catch (err) {
       showToast(err.message || 'Failed to update company settings', 'error');
@@ -138,90 +169,107 @@ export default function Settings({ showToast, onCompanyUpdated }) {
 
   return (
     <div className="animate-fade-in settings-layout-grid">
-      {/* 1. Company Information & Logo Form */}
+      {/* 1. Company Information & Branding Form */}
       <div className="card settings-company-card">
         <div className="card-header">
           <div>
-            <h2>Company Details & Logo</h2>
-            <p>Configure company branding, address, and contact details stamped on every payslip</p>
+            <h2>Company Details, Logo, Stamp &amp; Signature</h2>
+            <p>Configure company branding, authorized stamp &amp; signature, addresses, and bank details used across documents</p>
           </div>
         </div>
 
         <form onSubmit={handleSubmit}>
           <div className="card-body">
-            {/* Logo Upload Section */}
-            <div style={{ marginBottom: '24px', paddingBottom: '20px', borderBottom: '1px solid var(--border-light)' }}>
-              <label className="form-label" style={{ marginBottom: '8px', display: 'block' }}>
-                Company Logo
-              </label>
+            {/* Logo, Stamp & Signature Upload Grid */}
+            <div style={{ marginBottom: '24px', paddingBottom: '20px', borderBottom: '1px solid var(--border-light)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '20px' }}>
+              {BRANDING_MEDIA_FIELDS.map(({ field, label, emptyLabel, actionLabel, hint, icon: SlotIcon }) => {
+                const mediaValue = formData[field];
+                return (
+                  <div
+                    key={field}
+                    style={{
+                      padding: '14px',
+                      borderRadius: '8px',
+                      backgroundColor: '#f8fafc',
+                      border: '1px solid var(--border-light)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '12px'
+                    }}
+                  >
+                    <label className="form-label" style={{ margin: 0, display: 'block', fontWeight: 700 }}>
+                      {label}
+                    </label>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '20px', flexWrap: 'wrap' }}>
-                {/* Logo Preview Box */}
-                <div
-                  style={{
-                    width: '120px',
-                    height: '120px',
-                    borderRadius: '8px',
-                    border: '2px dashed var(--border-medium)',
-                    backgroundColor: '#f8fafc',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    overflow: 'hidden',
-                    position: 'relative'
-                  }}
-                >
-                  {formData.logo_url ? (
-                    <img
-                      src={formData.logo_url}
-                      alt="Company Logo Preview"
-                      style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
-                    />
-                  ) : (
-                    <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                      <ImageIcon size={32} style={{ margin: '0 auto 4px auto', opacity: 0.6 }} />
-                      <span style={{ fontSize: '11px' }}>No Logo</span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Upload Actions */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <input
-                    type="file"
-                    ref={fileInputRef}
-                    accept="image/*"
-                    onChange={handleLogoUpload}
-                    style={{ display: 'none' }}
-                  />
-
-                  <div style={{ display: 'flex', gap: '10px' }}>
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      <Upload size={14} />
-                      {formData.logo_url ? 'Change Logo' : 'Upload Logo'}
-                    </button>
-
-                    {formData.logo_url && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={handleRemoveLogo}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
+                      <div
+                        style={{
+                          width: '96px',
+                          height: '96px',
+                          borderRadius: '8px',
+                          border: '2px dashed var(--border-medium)',
+                          backgroundColor: '#ffffff',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          padding: '6px',
+                          overflow: 'hidden',
+                          flexShrink: 0
+                        }}
                       >
-                        <X size={14} />
-                        Remove
-                      </button>
-                    )}
-                  </div>
+                        {mediaValue ? (
+                          <img
+                            src={mediaValue}
+                            alt={`${label} Preview`}
+                            style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
+                          />
+                        ) : (
+                          <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                            <SlotIcon size={24} style={{ margin: '0 auto 4px auto', opacity: 0.6 }} />
+                            <span style={{ fontSize: '11px', display: 'block' }}>{emptyLabel}</span>
+                          </div>
+                        )}
+                      </div>
 
-                  <p style={{ fontSize: '11px', color: 'var(--text-secondary)', margin: 0 }}>
-                    Supports PNG, JPG, or SVG up to 5MB. The logo uploaded here automatically appears on the payslip.
-                  </p>
-                </div>
-              </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1, minWidth: '130px' }}>
+                        <input
+                          type="file"
+                          ref={(el) => { mediaInputRefs.current[field] = el; }}
+                          accept="image/*"
+                          onChange={(e) => handleMediaUpload(field, label, e)}
+                          style={{ display: 'none' }}
+                        />
+
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => mediaInputRefs.current[field]?.click()}
+                          >
+                            <Upload size={14} />
+                            {mediaValue ? `Change ${actionLabel}` : `Upload ${actionLabel}`}
+                          </button>
+
+                          {mediaValue && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => handleRemoveMedia(field)}
+                            >
+                              <X size={14} />
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <p style={{ fontSize: '11px', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.4 }}>
+                      {hint}
+                    </p>
+                  </div>
+                );
+              })}
             </div>
 
             {/* Company Name */}
