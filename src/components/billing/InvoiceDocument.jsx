@@ -173,9 +173,9 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
         termsSize: '11px',
         signMt: hasStampOrSig ? '6px' : '10px',
         signPt: hasStampOrSig ? '2px' : '4px',
-        stampSize: '46px',
-        sigMaxH: '28px',
-        sigMaxW: '110px'
+        stampSize: '76px',
+        sigMaxH: '32px',
+        sigMaxW: '120px'
       }
     : isCompact
     ? {
@@ -202,9 +202,9 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
         termsSize: '11.5px',
         signMt: hasStampOrSig ? '8px' : '14px',
         signPt: hasStampOrSig ? '4px' : '6px',
-        stampSize: '54px',
-        sigMaxH: '34px',
-        sigMaxW: '125px'
+        stampSize: '88px',
+        sigMaxH: '38px',
+        sigMaxW: '132px'
       }
     : {
         pad: '24px 32px',
@@ -230,9 +230,9 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
         termsSize: '12px',
         signMt: hasStampOrSig ? '12px' : '20px',
         signPt: hasStampOrSig ? '6px' : '10px',
-        stampSize: '64px',
-        sigMaxH: '40px',
-        sigMaxW: '140px'
+        stampSize: '104px',
+        sigMaxH: '42px',
+        sigMaxW: '145px'
       };
 
   const fontStyle = { fontFamily: '"Times New Roman", Times, serif', fontWeight: 700, color: '#0f172a' };
@@ -822,14 +822,14 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
           ...fontStyle
         }}
       >
-        <div style={{ textAlign: 'right', minWidth: hasStampOrSig ? '230px' : '210px' }}>
+        <div style={{ textAlign: 'right', minWidth: hasStampOrSig ? '265px' : '210px' }}>
           {hasStampOrSig && (
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'flex-end',
-                gap: '12px',
+                gap: '14px',
                 marginBottom: '6px'
               }}
             >
@@ -863,7 +863,7 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
               )}
             </div>
           )}
-          <div style={{ width: hasStampOrSig ? '220px' : '170px', borderTop: '1.5px solid #1e293b', marginLeft: 'auto', marginBottom: '6px' }} />
+          <div style={{ width: hasStampOrSig ? '255px' : '170px', borderTop: '1.5px solid #1e293b', marginLeft: 'auto', marginBottom: '6px' }} />
           <div style={{ fontSize: L.fontSize, fontWeight: 800, color: '#0f172a' }}>
             For {compName}
           </div>
