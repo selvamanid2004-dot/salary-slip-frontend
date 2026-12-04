@@ -596,7 +596,7 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                     </>
                   )}
 
-                  {isGst ? (
+                  {isGst && (
                     <>
                       {invoice.tax_type === 'igst' ? (
                         <tr>
@@ -636,12 +636,6 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                         </td>
                       </tr>
                     </>
-                  ) : (
-                    <tr>
-                      <td colSpan={2} style={{ padding: '7px 14px', fontSize: '12px', color: '#047857', backgroundColor: '#ecfdf5', textAlign: 'center', fontWeight: 800 }}>
-                        ✓ Tax Exempt (Zero Tax Applied)
-                      </td>
-                    </tr>
                   )}
 
                   <tr>

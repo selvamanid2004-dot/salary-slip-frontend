@@ -1271,7 +1271,7 @@ export default function InvoiceModal({
                     </>
                   )}
 
-                  {billType === 'gst' ? (
+                  {billType === 'gst' && (
                     <>
                       {taxType === 'igst' ? (
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px', marginBottom: '6px', color: 'var(--text-secondary)' }}>
@@ -1295,10 +1295,6 @@ export default function InvoiceModal({
                         <span style={{ fontWeight: 700, color: '#1e40af' }}>{formatCurrency(totalTax)}</span>
                       </div>
                     </>
-                  ) : (
-                    <div style={{ fontSize: '12px', color: '#047857', padding: '6px 0', borderTop: '1px solid var(--border-light)' }}>
-                      Tax Exempt (₹0.00)
-                    </div>
                   )}
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginTop: '4px', marginBottom: '4px' }}>
