@@ -46,7 +46,8 @@ export default function InvoicePreviewModal({
     try {
       setIsExporting(true);
 
-      // Measure full content height and width
+      // Measure atomic block boundaries before rasterizing so multi-page breaks never slice rows/terms/signature
+      const elementRect = element.getBoundingClientRect();
       const targetWidth = element.offsetWidth || 800;
       const targetHeight = element.scrollHeight || element.offsetHeight;
 
@@ -67,7 +68,17 @@ export default function InvoicePreviewModal({
         windowHeight: targetHeight
       });
 
-      // A4 dimensions in mm: 210 x 297 mm
+      const canvasScaleY = targetHeight > 0 ? canvas.height / targetHeight : 2;
+      const atomicBlocks = Array.from(element.querySelectorAll('tr, [data-pdf-block]'))
+        .map((node) => {
+          const r = node.getBoundingClientRect();
+          const top = Math.max(0, Math.floor((r.top - elementRect.top) * canvasScaleY));
+          const bottom = Math.min(canvas.height, Math.ceil((r.bottom - elementRect.top) * canvasScaleY));
+          return { top, bottom };
+        })
+        .filter((b) => b.bottom > b.top);
+
+      // A4 dimensions in mm: 210 x 297 mm (tight 5mm margins maximize single-page capacity)
       const pdf = new jsPDF({
         orientation: 'p',
         unit: 'mm',
@@ -77,30 +88,33 @@ export default function InvoicePreviewModal({
 
       const pageWidth = 210;
       const pageHeight = 297;
-      const margin = 8; // 8mm margins
-      const printableWidth = pageWidth - (margin * 2); // 194mm
-      const printableHeight = pageHeight - (margin * 2); // 281mm
+      const margin = 5;
+      const printableWidth = pageWidth - (margin * 2); // 200mm
+      const printableHeight = pageHeight - (margin * 2); // 287mm
 
-      // Calculate conversion scale
       const mmPerPixel = printableWidth / canvas.width;
       const totalCanvasHeightMm = canvas.height * mmPerPixel;
       const pageCanvasHeight = Math.floor(printableHeight / mmPerPixel);
 
-      if (totalCanvasHeightMm <= printableHeight + 5) {
-        // Single page: fits entirely on one A4 sheet
-        const finalHeightMm = Math.min(printableHeight, totalCanvasHeightMm);
+      if (totalCanvasHeightMm <= printableHeight * 1.04) {
+        // Fits on single A4 page (if slight <4% overflow, proportionally scale within 1 page so signature stays together)
+        const scaleRatio = totalCanvasHeightMm > printableHeight ? printableHeight / totalCanvasHeightMm : 1;
+        const finalWidthMm = printableWidth * scaleRatio;
+        const finalHeightMm = Math.min(printableHeight, totalCanvasHeightMm * scaleRatio);
+        const offsetX = margin + ((printableWidth - finalWidthMm) / 2);
+
         pdf.addImage(
           canvas.toDataURL('image/png'),
           'PNG',
+          offsetX,
           margin,
-          margin,
-          printableWidth,
+          finalWidthMm,
           finalHeightMm,
           undefined,
           'FAST'
         );
       } else {
-        // Multi-page: Slice the canvas slice-by-slice so no content is lost or clipped
+        // Multi-page: slice cleanly between atomic blocks/rows without cutting any content
         let renderedPixelsY = 0;
         let pageIndex = 0;
 
@@ -109,9 +123,22 @@ export default function InvoicePreviewModal({
             pdf.addPage();
           }
 
-          const currentSliceHeight = Math.min(pageCanvasHeight, canvas.height - renderedPixelsY);
+          let endY = Math.min(canvas.height, renderedPixelsY + pageCanvasHeight);
 
-          // Create offscreen canvas for the slice
+          if (endY < canvas.height) {
+            const intersecting = atomicBlocks.filter(
+              (b) => b.top < endY && b.bottom > endY && (b.bottom - b.top) < pageCanvasHeight * 0.8
+            );
+            if (intersecting.length > 0) {
+              const safeBreak = Math.min(...intersecting.map((b) => b.top));
+              if (safeBreak > renderedPixelsY + 40) {
+                endY = safeBreak;
+              }
+            }
+          }
+
+          const currentSliceHeight = Math.max(1, endY - renderedPixelsY);
+
           const sliceCanvas = document.createElement('canvas');
           sliceCanvas.width = canvas.width;
           sliceCanvas.height = currentSliceHeight;
@@ -146,7 +173,7 @@ export default function InvoicePreviewModal({
             'FAST'
           );
 
-          renderedPixelsY += currentSliceHeight;
+          renderedPixelsY = endY;
           pageIndex++;
         }
       }

@@ -66,6 +66,9 @@ export const invoiceService = {
       method: 'PUT',
       body: payload
     });
+    if (res?.data && res?.message) {
+      return { ...res.data, _updateMessage: res.message, _reassigned: res.reassigned || null };
+    }
     return res.data;
   },
 

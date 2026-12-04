@@ -103,36 +103,43 @@ export default function InvoiceModal({
 
   const [saving, setSaving] = useState(false);
 
-  // Fetch sequential number in AP/YYYY-YYYY/001 Indian FY format (with client fallback)
+  // Fetch next available sequential number starting from 001 (AP/YYYY-YYYY/001 Indian FY)
   const fetchNextDocumentNumber = async (targetDocType, targetIssueDate) => {
     const fy = getIndianFinancialYear(targetIssueDate);
     const fyPrefix = `AP/${fy}/`;
     const escapedFy = fy.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = new RegExp(`^AP/${escapedFy}/(\\d+)$`);
+    const regex = new RegExp(`^AP/${escapedFy}/(\\d+)$`, 'i');
 
     try {
-      const nextNum = await invoiceService.getNextNumber(targetDocType, targetIssueDate);
-      if (nextNum && regex.test(nextNum)) {
-        return nextNum;
-      }
-    } catch {
-      // Fall back to client-side calculation below
-    }
+      const [apiNext, existingDocs] = await Promise.all([
+        invoiceService.getNextNumber(targetDocType, targetIssueDate).catch(() => null),
+        invoiceService.getDocuments({ doc_type: targetDocType }).catch(() => null)
+      ]);
 
-    try {
-      const existingDocs = await invoiceService.getDocuments({ doc_type: targetDocType });
-      let maxNum = 0;
-      for (const doc of existingDocs || []) {
-        const m = doc.doc_number && doc.doc_number.match(regex);
-        if (m) {
-          const val = parseInt(m[1], 10);
-          if (val > maxNum) maxNum = val;
+      if (Array.isArray(existingDocs)) {
+        const usedNumbers = new Set();
+        for (const doc of existingDocs) {
+          const m = doc.doc_number && String(doc.doc_number).trim().match(regex);
+          if (m) {
+            const val = parseInt(m[1], 10);
+            if (val > 0) usedNumbers.add(val);
+          }
         }
+        let candidate = 1;
+        while (usedNumbers.has(candidate)) {
+          candidate++;
+        }
+        return `${fyPrefix}${String(candidate).padStart(3, '0')}`;
       }
-      return `${fyPrefix}${String(maxNum + 1).padStart(3, '0')}`;
+
+      if (apiNext && regex.test(apiNext)) {
+        return apiNext;
+      }
     } catch {
-      return `${fyPrefix}001`;
+      // Fallback below
     }
+
+    return `${fyPrefix}001`;
   };
 
   // Initialize form
@@ -533,7 +540,8 @@ export default function InvoiceModal({
       let result;
       if (editingInvoice?.id) {
         result = await invoiceService.updateDocument(editingInvoice.id, payload);
-        showToast?.(`${docType === 'quotation' ? 'Quotation' : 'Invoice'} updated successfully.`, 'success');
+        const updateMsg = result?._updateMessage || `${docType === 'quotation' ? 'Quotation' : 'Invoice'} updated successfully.`;
+        showToast?.(updateMsg, 'success');
       } else {
         result = await invoiceService.createDocument(payload);
         showToast?.(`${docType === 'quotation' ? 'Quotation' : 'Invoice'} created successfully.`, 'success');
