@@ -90,6 +90,26 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
     .map(t => t.trim())
     .filter(Boolean);
 
+  // Parse Tenure Option ('dnt' | 'tenure' | '') & Month-wise Tenure Details
+  const tenureType = String(invoice.tenure_type || '').trim().toLowerCase();
+  let tenureEntries = [];
+  if (tenureType === 'tenure') {
+    let parsedTenure = [];
+    if (Array.isArray(invoice.tenure_details)) {
+      parsedTenure = invoice.tenure_details;
+    } else if (typeof invoice.tenure_details === 'string' && invoice.tenure_details.trim()) {
+      try {
+        const json = JSON.parse(invoice.tenure_details);
+        if (Array.isArray(json)) parsedTenure = json;
+      } catch {
+        parsedTenure = [];
+      }
+    }
+    tenureEntries = parsedTenure.filter(
+      e => e && (String(e.month_label || '').trim() || String(e.service_name || '').trim() || String(e.months ?? '').trim() || String(e.details || '').trim())
+    );
+  }
+
   // Filter unwanted sentence from notes if present
   const cleanedNotes = (invoice.notes || '')
     .replace(/Thank you for your business\.\s*Net payable within 15 days\./gi, '')
@@ -317,6 +337,12 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                       ? <div><strong style={{ fontWeight: 800 }}>Category:</strong> Product Supply</div>
                       : <div><strong style={{ fontWeight: 800 }}>SAC Code:</strong> 9983 (IT Services)</div>
                 )}
+                {(tenureType === 'dnt' || tenureType === 'tenure') && (
+                  <div>
+                    <strong style={{ fontWeight: 800 }}>Tenure Option:</strong>{' '}
+                    {tenureType === 'dnt' ? 'DNT' : 'Tenure (Month-wise)'}
+                  </div>
+                )}
                 {cleanedNotes && (
                   <div style={{ marginTop: '8px', fontStyle: 'italic', fontWeight: 700, color: '#1e293b', borderTop: '1px dashed #cbd5e1', paddingTop: '6px' }}>
                     "{cleanedNotes}"
@@ -419,6 +445,68 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
           </div>
         );
       })}
+
+      {/* 3b. Month-wise Tenure Details Table */}
+      {tenureType === 'tenure' && tenureEntries.length > 0 && (
+        <div style={{ marginBottom: '20px' }}>
+          <div
+            style={{
+              fontSize: '12px',
+              fontWeight: 800,
+              letterSpacing: '0.08em',
+              textTransform: 'uppercase',
+              color: '#1e3a8a',
+              marginBottom: '6px'
+            }}
+          >
+            Tenure Schedule (Month-wise)
+          </div>
+          <table style={{ width: '100%', borderCollapse: 'collapse', ...fontStyle }}>
+            <thead>
+              <tr style={{ backgroundColor: '#1e3a8a', color: '#ffffff' }}>
+                <th style={{ width: '6%', padding: '8px 10px', fontSize: '12px', fontWeight: 700, textAlign: 'center', textTransform: 'uppercase' }}>#</th>
+                <th style={{ width: '22%', padding: '8px 12px', fontSize: '12px', fontWeight: 700, textAlign: 'left', textTransform: 'uppercase' }}>Month / Period</th>
+                <th style={{ width: '28%', padding: '8px 12px', fontSize: '12px', fontWeight: 700, textAlign: 'left', textTransform: 'uppercase' }}>Service</th>
+                <th style={{ width: '16%', padding: '8px 10px', fontSize: '12px', fontWeight: 700, textAlign: 'center', textTransform: 'uppercase' }}>Duration</th>
+                <th style={{ width: '28%', padding: '8px 12px', fontSize: '12px', fontWeight: 700, textAlign: 'left', textTransform: 'uppercase' }}>Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tenureEntries.map((entry, tIdx) => {
+                const mRaw = String(entry.months ?? '').trim();
+                const durationDisplay = mRaw
+                  ? `${mRaw} ${Number(mRaw) === 1 ? 'Month' : 'Months'}`
+                  : '—';
+                return (
+                  <tr
+                    key={entry.id || `tenure-row-${tIdx}`}
+                    style={{
+                      backgroundColor: tIdx % 2 === 1 ? '#f9fafb' : '#ffffff',
+                      borderBottom: '1px solid #e5e7eb'
+                    }}
+                  >
+                    <td style={{ padding: '9px 8px', textAlign: 'center', color: '#0f172a', fontWeight: 700, fontSize: '13px' }}>
+                      {tIdx + 1}
+                    </td>
+                    <td style={{ padding: '9px 12px', fontWeight: 800, color: '#0f172a', fontSize: '13.5px', verticalAlign: 'top' }}>
+                      {entry.month_label || '—'}
+                    </td>
+                    <td style={{ padding: '9px 12px', fontWeight: 700, color: '#0f172a', fontSize: '13.5px', verticalAlign: 'top' }}>
+                      {entry.service_name || '—'}
+                    </td>
+                    <td style={{ padding: '9px 10px', textAlign: 'center', fontWeight: 800, color: '#1e3a8a', fontSize: '13.5px', verticalAlign: 'top' }}>
+                      {durationDisplay}
+                    </td>
+                    <td style={{ padding: '9px 12px', fontWeight: 700, color: '#1e293b', fontSize: '13px', verticalAlign: 'top' }}>
+                      {entry.details || '—'}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {/* 4. Bottom Section: Bank Details & Total in Words on Left, Calculations on Right */}
       <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '14px', ...fontStyle }}>

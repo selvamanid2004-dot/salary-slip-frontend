@@ -15,7 +15,8 @@ import {
   User,
   CreditCard,
   Percent,
-  CheckCircle
+  CheckCircle,
+  Clock
 } from 'lucide-react';
 import { invoiceService } from '../../services/invoiceService';
 import { formatCurrency } from '../../utils/formatters';
@@ -87,6 +88,18 @@ export default function InvoiceModal({
   const [igstRate, setIgstRate] = useState('');
   const [discountType, setDiscountType] = useState('flat'); // 'flat' or 'percent'
   const [discountValue, setDiscountValue] = useState(0);
+
+  // Tenure Options ('dnt' or 'tenure', no fixed default) & Month-wise Entries
+  const createBlankTenureEntry = () => ({
+    id: Date.now() + Math.random(),
+    month_label: '',
+    service_name: '',
+    months: '',
+    details: ''
+  });
+
+  const [tenureType, setTenureType] = useState(''); // '', 'dnt', or 'tenure'
+  const [tenureEntries, setTenureEntries] = useState([]);
 
   // Bank, Terms & Notes
   const [bankName, setBankName] = useState('');
@@ -239,6 +252,36 @@ export default function InvoiceModal({
       setBankUpi(editingInvoice.bank_upi_id || company?.bank_upi_id || '');
       setNotes(editingInvoice.notes || '');
       setTermsList(parseTermsList(editingInvoice.terms));
+
+      const editTenureType =
+        editingInvoice.tenure_type === 'dnt' || editingInvoice.tenure_type === 'tenure'
+          ? editingInvoice.tenure_type
+          : '';
+      let parsedTenure = [];
+      if (Array.isArray(editingInvoice.tenure_details)) {
+        parsedTenure = editingInvoice.tenure_details;
+      } else if (typeof editingInvoice.tenure_details === 'string' && editingInvoice.tenure_details.trim()) {
+        try {
+          const json = JSON.parse(editingInvoice.tenure_details);
+          if (Array.isArray(json)) parsedTenure = json;
+        } catch {
+          parsedTenure = [];
+        }
+      }
+      setTenureType(editTenureType);
+      setTenureEntries(
+        editTenureType === 'tenure'
+          ? (parsedTenure.length > 0
+              ? parsedTenure.map((e, idx) => ({
+                  id: e.id || `tenure-${idx + 1}`,
+                  month_label: e.month_label || '',
+                  service_name: e.service_name || '',
+                  months: e.months ?? '',
+                  details: e.details || ''
+                }))
+              : [createBlankTenureEntry()])
+          : []
+      );
     } else {
       // New document
       const currentDocType = initialDocType || 'invoice';
@@ -276,6 +319,8 @@ export default function InvoiceModal({
       setBankUpi(company?.bank_upi_id || '');
       setNotes(currentDocType === 'quotation' ? 'Quotation valid for 30 calendar days from issue date.' : '');
       setTermsList(['']);
+      setTenureType('');
+      setTenureEntries([]);
 
       const nextNum = await fetchNextDocumentNumber(currentDocType, todayDate);
       setDocNumber(nextNum);
@@ -346,6 +391,26 @@ export default function InvoiceModal({
 
   const removeTerm = (index) => {
     setTermsList(prev => prev.filter((_, i) => i !== index));
+  };
+
+  // Tenure option & month-wise entry handlers
+  const handleTenureTypeSelect = (selectedMode) => {
+    setTenureType(selectedMode);
+    if (selectedMode === 'tenure' && tenureEntries.length === 0) {
+      setTenureEntries([createBlankTenureEntry()]);
+    }
+  };
+
+  const handleTenureEntryChange = (index, field, value) => {
+    setTenureEntries(prev => prev.map((entry, i) => (i === index ? { ...entry, [field]: value } : entry)));
+  };
+
+  const addTenureEntry = () => {
+    setTenureEntries(prev => [...prev, createBlankTenureEntry()]);
+  };
+
+  const removeTenureEntry = (index) => {
+    setTenureEntries(prev => prev.filter((_, i) => i !== index));
   };
 
   // Real-time calculation helpers (strictly derived from entered items and tax percentages)
@@ -445,6 +510,25 @@ export default function InvoiceModal({
       .filter(Boolean)
       .join('\n');
 
+    const validTenureEntries = tenureType === 'tenure'
+      ? tenureEntries
+          .map((e, idx) => ({
+            id: e.id || `tenure-${idx + 1}`,
+            month_label: String(e.month_label || '').trim(),
+            service_name: String(e.service_name || '').trim(),
+            months: e.months !== undefined && e.months !== null && String(e.months).trim() !== ''
+              ? String(e.months).trim()
+              : '',
+            details: String(e.details || '').trim()
+          }))
+          .filter(e => e.month_label || e.service_name || e.months || e.details)
+      : [];
+
+    if (tenureType === 'tenure' && validTenureEntries.length === 0) {
+      showToast?.('Please enter at least one month-wise tenure entry or select DNT.', 'error');
+      return;
+    }
+
     try {
       setSaving(true);
 
@@ -479,7 +563,9 @@ export default function InvoiceModal({
         bank_account_holder: bankHolder,
         bank_upi_id: bankUpi,
         notes,
-        terms: serializedTerms
+        terms: serializedTerms,
+        tenure_type: tenureType,
+        tenure_details: validTenureEntries
       };
 
       let result;
@@ -980,6 +1066,188 @@ export default function InvoiceModal({
                 </div>
               );
             })}
+
+            {/* Tenure Section (DNT or Month-wise Tenure) */}
+            <div
+              style={{
+                border: '1px solid var(--border-light)',
+                borderRadius: '8px',
+                padding: '16px',
+                marginBottom: '20px',
+                backgroundColor: '#ffffff'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <Clock size={16} style={{ color: 'var(--color-primary)' }} />
+                  <h3 style={{ fontSize: '14px', fontWeight: 700, margin: 0 }}>Tenure</h3>
+                </div>
+
+                {tenureType === 'tenure' && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={addTenureEntry}
+                  >
+                    <Plus size={14} />
+                    Add Month
+                  </button>
+                )}
+              </div>
+
+              {/* Single-select mutually exclusive options: DNT vs Tenure */}
+              <div style={{ display: 'flex', gap: '10px', marginBottom: tenureType ? '12px' : 0, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${tenureType === 'dnt' ? 'btn-primary' : 'btn-outline'}`}
+                  style={{ minWidth: '130px' }}
+                  onClick={() => handleTenureTypeSelect('dnt')}
+                >
+                  <CheckCircle size={14} />
+                  DNT
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${tenureType === 'tenure' ? 'btn-primary' : 'btn-outline'}`}
+                  style={{ minWidth: '130px' }}
+                  onClick={() => handleTenureTypeSelect('tenure')}
+                >
+                  <CheckCircle size={14} />
+                  Tenure
+                </button>
+              </div>
+
+              {tenureType === '' && (
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '8px' }}>
+                  Select <strong>DNT</strong> or <strong>Tenure</strong> to configure tenure options for this {docType === 'quotation' ? 'quotation' : 'invoice'}.
+                </div>
+              )}
+
+              {tenureType === 'dnt' && (
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: '6px',
+                    backgroundColor: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    fontSize: '12.5px',
+                    color: 'var(--text-secondary)'
+                  }}
+                >
+                  <strong>DNT</strong> selected — no month-wise tenure entry is required.
+                </div>
+              )}
+
+              {tenureType === 'tenure' && (
+                <>
+                  <datalist id="tenure-service-suggestions">
+                    {allLineItems
+                      .map(it => String(it.service_title || '').trim())
+                      .filter(Boolean)
+                      .filter((title, i, arr) => arr.indexOf(title) === i)
+                      .map((title, i) => (
+                        <option key={i} value={title} />
+                      ))}
+                  </datalist>
+
+                  {tenureEntries.length === 0 ? (
+                    <div
+                      style={{
+                        padding: '16px',
+                        borderRadius: '6px',
+                        backgroundColor: '#f8fafc',
+                        border: '1px dashed #cbd5e1',
+                        textAlign: 'center',
+                        color: 'var(--text-secondary)',
+                        fontSize: '12.5px'
+                      }}
+                    >
+                      No month-wise entries added. Click <strong>+ Add Month</strong> above to add tenure details.
+                    </div>
+                  ) : (
+                    tenureEntries.map((entry, idx) => (
+                      <div
+                        key={entry.id || idx}
+                        style={{
+                          padding: '12px',
+                          borderRadius: '6px',
+                          backgroundColor: '#f8fafc',
+                          border: '1px solid #e2e8f0',
+                          marginBottom: idx === tenureEntries.length - 1 ? 0 : '10px'
+                        }}
+                      >
+                        <div className="invoice-item-grid" style={{ alignItems: 'start', gridTemplateColumns: '1.2fr 1.6fr 1fr 40px' }}>
+                          <div>
+                            <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
+                              Month / Period
+                            </label>
+                            <input
+                              type="text"
+                              className="form-control form-control-sm"
+                              placeholder="e.g. Month 1 / Apr 2026"
+                              value={entry.month_label || ''}
+                              onChange={(e) => handleTenureEntryChange(idx, 'month_label', e.target.value)}
+                            />
+                          </div>
+
+                          <div>
+                            <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
+                              Service Name
+                            </label>
+                            <input
+                              type="text"
+                              list="tenure-service-suggestions"
+                              className="form-control form-control-sm"
+                              placeholder="Enter service name"
+                              value={entry.service_name || ''}
+                              onChange={(e) => handleTenureEntryChange(idx, 'service_name', e.target.value)}
+                            />
+                          </div>
+
+                          <div>
+                            <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
+                              Duration (Months)
+                            </label>
+                            <input
+                              type="number"
+                              min="0"
+                              step="any"
+                              className="form-control form-control-sm"
+                              placeholder="e.g. 3"
+                              value={entry.months}
+                              onChange={(e) => handleTenureEntryChange(idx, 'months', e.target.value)}
+                            />
+                          </div>
+
+                          <div style={{ textAlign: 'center', paddingTop: '18px' }}>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              style={{ color: 'var(--color-danger)' }}
+                              onClick={() => removeTenureEntry(idx)}
+                              title="Remove month entry"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div>
+                          <input
+                            type="text"
+                            className="form-control form-control-sm"
+                            placeholder="Month-wise tenure details / notes (optional)"
+                            value={entry.details || ''}
+                            onChange={(e) => handleTenureEntryChange(idx, 'details', e.target.value)}
+                            style={{ fontSize: '12px' }}
+                          />
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </>
+              )}
+            </div>
 
             {/* Calculations & Taxes Grid */}
             <div className="invoice-calc-grid" style={{ marginBottom: '20px' }}>
