@@ -134,7 +134,7 @@ export default function Billing({
         <div>
           <h1 className="page-title">IT Quotations &amp; Billing</h1>
           <p className="page-subtitle">
-            Manage GST and Non-GST quotations and invoices specifically designed for IT &amp; software services
+            Manage quotations and invoices designed for your services and products
           </p>
         </div>
 
@@ -205,7 +205,7 @@ export default function Billing({
             <CheckCircle2 size={22} />
           </div>
           <div className="stat-info">
-            <span className="stat-label">Non-GST Bills</span>
+            <span className="stat-label">Tax-Exempt Documents</span>
             <span className="stat-value">{nonGstCount}</span>
             <span className="stat-desc">Zero Tax applied</span>
           </div>
@@ -264,7 +264,7 @@ export default function Billing({
                 </button>
               </div>
 
-              {/* Bill Type Filter (GST vs Non-GST) */}
+              {/* Invoice / Bill Type Filter */}
               <div style={{ display: 'flex', backgroundColor: '#f1f5f9', padding: '3px', borderRadius: '6px' }}>
                 <button
                   type="button"
@@ -280,7 +280,7 @@ export default function Billing({
                   style={{ padding: '4px 10px', fontSize: '12px' }}
                   onClick={() => setBillTypeFilter('gst')}
                 >
-                  GST
+                  GST Invoice
                 </button>
                 <button
                   type="button"
@@ -288,7 +288,7 @@ export default function Billing({
                   style={{ padding: '4px 10px', fontSize: '12px' }}
                   onClick={() => setBillTypeFilter('non_gst')}
                 >
-                  Non-GST
+                  Non-GST Invoice
                 </button>
               </div>
 
@@ -354,7 +354,7 @@ export default function Billing({
                       No quotations or invoices found
                     </h3>
                     <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: '0 0 16px 0' }}>
-                      Create your first IT service quotation or GST / Non-GST invoice to get started.
+                      Create your first quotation or invoice to get started.
                     </p>
                     <div style={{ display: 'flex', justifyContent: 'center', gap: '10px' }}>
                       <button
@@ -420,7 +420,7 @@ export default function Billing({
                         </span>
                       </td>
 
-                      {/* Bill Type Badge (GST vs Non-GST) */}
+                      {/* Bill Type Badge */}
                       <td>
                         <span
                           style={{
@@ -433,7 +433,7 @@ export default function Billing({
                             border: `1px solid ${isGst ? '#bfdbfe' : '#a7f3d0'}`
                           }}
                         >
-                          {isGst ? 'GST Bill' : 'Non-GST'}
+                          {isGst ? 'GST Invoice' : 'Non-GST Invoice'}
                         </span>
                       </td>
 

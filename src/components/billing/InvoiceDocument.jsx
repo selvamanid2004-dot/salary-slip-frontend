@@ -16,8 +16,8 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
   const isGst = invoice.bill_type === 'gst';
 
   const docTitle = isQuotation
-    ? (isGst ? 'SERVICE QUOTATION' : 'QUOTATION (NON-GST)')
-    : (isGst ? 'TAX INVOICE' : 'INVOICE / BILL (NON-GST)');
+    ? (isGst ? 'SERVICE QUOTATION' : 'QUOTATION')
+    : (isGst ? 'TAX INVOICE' : 'NON-GST INVOICE');
 
   const docNumberLabel = isQuotation ? 'Quotation No:' : 'Invoice No:';
   const dateLabel = isQuotation ? 'Date:' : 'Invoice Date:';
@@ -220,7 +220,9 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                     textTransform: 'uppercase'
                   }}
                 >
-                  {isGst ? 'GST Compliant' : 'Non-GST Bill'}
+                  {isGst
+                    ? (isQuotation ? 'GST Compliant' : 'GST Invoice')
+                    : (isQuotation ? 'Standard Quotation' : 'Non-GST Invoice')}
                 </span>
               </div>
 
@@ -330,7 +332,7 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                 {billingSectionTitle}
               </div>
               <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a', lineHeight: 1.6 }}>
-                <div><strong style={{ fontWeight: 800 }}>Billing Type:</strong> {isGst ? 'GST Tax Invoice' : 'Non-GST Bill'}</div>
+                <div><strong style={{ fontWeight: 800 }}>Billing Type:</strong> {isGst ? (isQuotation ? 'GST Quotation' : 'GST Invoice') : (isQuotation ? 'Standard Quotation' : 'Non-GST Invoice')}</div>
                 <div><strong style={{ fontWeight: 800 }}>Currency:</strong> {currencySymbol} INR</div>
                 {isGst && (
                   hasServices && hasProducts
@@ -637,7 +639,7 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                   ) : (
                     <tr>
                       <td colSpan={2} style={{ padding: '7px 14px', fontSize: '12px', color: '#047857', backgroundColor: '#ecfdf5', textAlign: 'center', fontWeight: 800 }}>
-                        ✓ Non-GST Bill (Zero Tax Applied)
+                        ✓ Tax Exempt (Zero Tax Applied)
                       </td>
                     </tr>
                   )}

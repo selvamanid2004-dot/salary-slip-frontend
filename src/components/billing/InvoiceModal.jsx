@@ -630,7 +630,7 @@ export default function InvoiceModal({
                     onClick={() => setBillType('gst')}
                   >
                     <CheckCircle size={14} />
-                    1. GST Bill
+                    1. GST Invoice
                   </button>
                   <button
                     type="button"
@@ -643,7 +643,7 @@ export default function InvoiceModal({
                     onClick={() => setBillType('non_gst')}
                   >
                     <CheckCircle size={14} />
-                    2. Non-GST Bill
+                    2. Non-GST Invoice
                   </button>
                 </div>
               </div>
@@ -813,7 +813,7 @@ export default function InvoiceModal({
 
                 <div className="form-group">
                   <label className="form-label">
-                    Client GSTIN {billType === 'gst' ? '(Optional)' : '(N/A for Non-GST)'}
+                    Client GSTIN (Optional)
                   </label>
                   <input
                     type="text"
@@ -1190,10 +1190,10 @@ export default function InvoiceModal({
                 ) : (
                   <div style={{ marginBottom: '16px', padding: '12px', backgroundColor: '#ecfdf5', borderRadius: '6px', border: '1px solid #a7f3d0' }}>
                     <div style={{ fontSize: '12px', fontWeight: 700, color: '#065f46' }}>
-                      ✓ Non-GST Billing Mode
+                      ✓ Zero Tax Mode
                     </div>
                     <div style={{ fontSize: '11px', color: '#047857', marginTop: '2px' }}>
-                      No tax calculation will be applied. Subtotal directly equals the Grand Total.
+                      No tax calculation will be applied.
                     </div>
                   </div>
                 )}
@@ -1297,7 +1297,7 @@ export default function InvoiceModal({
                     </>
                   ) : (
                     <div style={{ fontSize: '12px', color: '#047857', padding: '6px 0', borderTop: '1px solid var(--border-light)' }}>
-                      Non-GST (Tax Exempt: ₹0.00)
+                      Tax Exempt (₹0.00)
                     </div>
                   )}
 

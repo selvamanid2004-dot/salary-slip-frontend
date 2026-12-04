@@ -20,7 +20,7 @@ export default function Header({
     dashboard: { title: 'Executive Dashboard', subtitle: 'Overview of workforce metrics and monthly payroll health' },
     employees: { title: 'Employee Directory', subtitle: 'Manage employee profiles, designations, and salary structures' },
     payroll: { title: 'Payroll & Salary Slips', subtitle: 'Generate, preview, print, and export official employee payslips' },
-    billing: { title: 'IT Quotations & Billing', subtitle: 'Create, manage, and download GST and Non-GST IT service invoices and quotations' },
+    billing: { title: 'IT Quotations & Billing', subtitle: 'Create, manage, and download IT quotations and invoices' },
     vendors: { title: 'Vendor Payment Record', subtitle: 'Save vendor payment records and download formatted PDFs' },
     settings: { title: 'Company & System Settings', subtitle: 'Configure company letterhead, tax identifiers, and MySQL connection' },
     'change-password': { title: 'Security & Password Management', subtitle: 'Manage software administrative access and update your credentials' }

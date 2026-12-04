@@ -333,7 +333,7 @@ export default function RazorpayCheckoutModal({
                   style={{ accentColor: '#059669' }}
                 />
                 <div>
-                  <div style={{ fontWeight: 700, fontSize: '13.5px', color: '#065f46' }}>Non-GST Bill (Zero Tax)</div>
+                  <div style={{ fontWeight: 700, fontSize: '13.5px', color: '#065f46' }}>Non-GST Invoice</div>
                   <div style={{ fontSize: '11.5px', color: '#64748b' }}>Pure service fee without tax addition</div>
                 </div>
               </label>

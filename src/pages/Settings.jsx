@@ -322,7 +322,7 @@ export default function Settings({ showToast, onCompanyUpdated }) {
                 <h3 style={{ fontSize: '15px', fontWeight: 700, margin: 0 }}>Company Bank Account Details</h3>
               </div>
               <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '16px' }}>
-                These bank account details automatically appear on your generated IT Quotations and Invoices (GST & Non-GST) for client payments.
+                These bank account details automatically appear on your generated IT Quotations and Invoices for client payments.
               </p>
 
               <div className="form-row">

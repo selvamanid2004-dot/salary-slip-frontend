@@ -184,7 +184,9 @@ export default function InvoicePreviewModal({
                   border: `1px solid ${invoice.bill_type === 'gst' ? '#bfdbfe' : '#a7f3d0'}`
                 }}
               >
-                {invoice.bill_type === 'gst' ? 'GST Bill' : 'Non-GST Bill'}
+                {invoice.bill_type === 'gst'
+                  ? (isQuotation ? 'GST Quotation' : 'GST Invoice')
+                  : (isQuotation ? 'Standard Quotation' : 'Non-GST Invoice')}
               </span>
             </div>
             <p style={{ margin: '3px 0 0 0', fontSize: '12px', color: 'var(--text-secondary)' }}>
