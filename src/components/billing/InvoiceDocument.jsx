@@ -84,6 +84,13 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
       ? Math.round((sgstAmt / taxableVal) * 10000) / 100
       : Math.round(((Number(invoice.gst_rate ?? 0)) / 2) * 100) / 100);
 
+  const roundOffVal = Math.round((parseFloat(invoice.round_off) || 0) * 100) / 100;
+  const formatRoundOff = (val) => {
+    if (val > 0) return `+${formatCurrency(val, currencySymbol)}`;
+    if (val < 0) return `-${formatCurrency(Math.abs(val), currencySymbol)}`;
+    return formatCurrency(0, currencySymbol);
+  };
+
   // Parse Terms & Conditions lines
   const termsLines = String(invoice.terms || '')
     .split(/\r?\n/)
@@ -634,6 +641,24 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                       </td>
                     </tr>
                   )}
+
+                  <tr>
+                    <td style={{ padding: '6px 14px', fontSize: '13px', color: '#0f172a', fontWeight: 700, borderTop: '1px solid #e5e7eb' }}>
+                      Round Off:
+                    </td>
+                    <td
+                      style={{
+                        padding: '6px 14px',
+                        fontSize: '13px',
+                        textAlign: 'right',
+                        fontWeight: 800,
+                        color: roundOffVal < 0 ? '#dc2626' : roundOffVal > 0 ? '#047857' : '#0f172a',
+                        borderTop: '1px solid #e5e7eb'
+                      }}
+                    >
+                      {formatRoundOff(roundOffVal)}
+                    </td>
+                  </tr>
 
                   <tr style={{ backgroundColor: '#0f172a', color: '#ffffff' }}>
                     <td style={{ padding: '12px 14px', fontSize: '15.5px', fontWeight: 900 }}>

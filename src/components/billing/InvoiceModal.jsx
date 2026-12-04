@@ -89,6 +89,7 @@ export default function InvoiceModal({
   const [igstRate, setIgstRate] = useState('');
   const [discountType, setDiscountType] = useState('flat'); // 'flat' or 'percent'
   const [discountValue, setDiscountValue] = useState(0);
+  const [roundOff, setRoundOff] = useState('');
 
   // Bank, Terms & Notes
   const [bankName, setBankName] = useState('');
@@ -247,6 +248,8 @@ export default function InvoiceModal({
         setDiscountType('flat');
         setDiscountValue(parseFloat(editingInvoice.discount_amount) || 0);
       }
+      const parsedEditRoundOff = parseFloat(editingInvoice.round_off);
+      setRoundOff(!Number.isNaN(parsedEditRoundOff) && parsedEditRoundOff !== 0 ? String(parsedEditRoundOff) : '');
 
       setBankName(editingInvoice.bank_name || company?.bank_name || '');
       setBankAccount(editingInvoice.bank_account_no || company?.bank_account_no || '');
@@ -283,6 +286,7 @@ export default function InvoiceModal({
       setIgstRate('');
       setDiscountType('flat');
       setDiscountValue(0);
+      setRoundOff('');
 
       // Company defaults
       setBankName(company?.bank_name || '');
@@ -421,7 +425,8 @@ export default function InvoiceModal({
     }
   }
 
-  const grandTotal = round2(taxableAmount + totalTax);
+  const effectiveRoundOff = round2(parseFloat(roundOff) || 0);
+  const grandTotal = round2(Math.max(0, taxableAmount + totalTax + effectiveRoundOff));
 
   // Form submit
   const handleSubmit = async (e) => {
@@ -512,6 +517,7 @@ export default function InvoiceModal({
         igst_rate: billType === 'gst' && taxType === 'igst' ? effectiveIgstRate : 0,
         discount_rate: discountType === 'percent' ? parseFloat(discountValue) || 0 : 0,
         discount_amount: discountAmount,
+        round_off: effectiveRoundOff,
         bank_name: bankName,
         bank_account_no: bankAccount,
         bank_ifsc: bankIfsc,
@@ -1216,6 +1222,21 @@ export default function InvoiceModal({
                     />
                   </div>
                 </div>
+
+                {/* Round Off (Separate editable field below Tax & Discount) */}
+                <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid var(--border-light)' }}>
+                  <label className="form-label" style={{ fontSize: '11px' }}>
+                    Round Off (₹) <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(+ to add, - to deduct)</span>
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    placeholder="0.00"
+                    className="form-control form-control-sm"
+                    value={roundOff}
+                    onChange={(e) => setRoundOff(e.target.value)}
+                  />
+                </div>
               </div>
 
               {/* Right Column: Live Calculated Summary */}
@@ -1279,6 +1300,22 @@ export default function InvoiceModal({
                       Non-GST (Tax Exempt: ₹0.00)
                     </div>
                   )}
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginTop: '4px', marginBottom: '4px' }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Round Off:</span>
+                    <span
+                      style={{
+                        fontWeight: 700,
+                        color: effectiveRoundOff < 0 ? 'var(--color-danger)' : effectiveRoundOff > 0 ? '#047857' : 'var(--text-main)'
+                      }}
+                    >
+                      {effectiveRoundOff > 0
+                        ? `+${formatCurrency(effectiveRoundOff)}`
+                        : effectiveRoundOff < 0
+                          ? `-${formatCurrency(Math.abs(effectiveRoundOff))}`
+                          : formatCurrency(0)}
+                    </span>
+                  </div>
                 </div>
 
                 <div
