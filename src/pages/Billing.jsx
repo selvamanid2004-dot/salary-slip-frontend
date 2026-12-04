@@ -24,7 +24,7 @@ import {
   Printer,
   CreditCard
 } from 'lucide-react';
-import { invoiceService } from '../services/invoiceService';
+import { invoiceService, sortDocumentsByNumberAsc } from '../services/invoiceService';
 import { formatCurrency } from '../utils/formatters';
 import RazorpayCheckoutModal from '../components/billing/RazorpayCheckoutModal';
 
@@ -45,8 +45,11 @@ export default function Billing({
   const [isRazorpayModalOpen, setIsRazorpayModalOpen] = useState(false);
 
   useEffect(() => {
-    loadDocuments();
-  }, [refreshTrigger, docTypeFilter, billTypeFilter, statusFilter]);
+    const timer = setTimeout(() => {
+      loadDocuments();
+    }, search ? 200 : 0);
+    return () => clearTimeout(timer);
+  }, [refreshTrigger, docTypeFilter, billTypeFilter, statusFilter, search]);
 
   const loadDocuments = async () => {
     try {
@@ -57,7 +60,7 @@ export default function Billing({
         status: statusFilter,
         search
       });
-      setDocuments(data || []);
+      setDocuments(sortDocumentsByNumberAsc(data || []));
     } catch (err) {
       showToast('Failed to load billing documents', 'error');
     } finally {

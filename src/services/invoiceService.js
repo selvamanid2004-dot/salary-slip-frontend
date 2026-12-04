@@ -5,6 +5,51 @@
 
 import { apiRequest, getSessionToken, getApiOrigin } from './api';
 
+function parseDocNumberParts(docNumber) {
+  const clean = String(docNumber || '').trim();
+  const apMatch = clean.match(/^AP\/(\d{4})-(\d{4})\/(\d+)$/i);
+  if (apMatch) {
+    return {
+      isStandard: true,
+      fyStart: parseInt(apMatch[1], 10) || 0,
+      fyEnd: parseInt(apMatch[2], 10) || 0,
+      seq: parseInt(apMatch[3], 10) || 0,
+      raw: clean
+    };
+  }
+  return { isStandard: false, raw: clean };
+}
+
+export function compareDocumentsByNumberAsc(a, b) {
+  const pa = parseDocNumberParts(a?.doc_number);
+  const pb = parseDocNumberParts(b?.doc_number);
+
+  if (pa.isStandard && pb.isStandard) {
+    if (pa.fyStart !== pb.fyStart) return pa.fyStart - pb.fyStart;
+    if (pa.fyEnd !== pb.fyEnd) return pa.fyEnd - pb.fyEnd;
+    if (pa.seq !== pb.seq) return pa.seq - pb.seq;
+  } else {
+    const cmp = pa.raw.localeCompare(pb.raw, undefined, { numeric: true, sensitivity: 'base' });
+    if (cmp !== 0) return cmp;
+  }
+
+  const typeOrder = (t) => (t === 'quotation' ? 1 : 0);
+  const ta = typeOrder(a?.doc_type);
+  const tb = typeOrder(b?.doc_type);
+  if (ta !== tb) return ta - tb;
+
+  const da = a?.issue_date ? new Date(a.issue_date).getTime() : 0;
+  const db = b?.issue_date ? new Date(b.issue_date).getTime() : 0;
+  if (da !== db && !Number.isNaN(da) && !Number.isNaN(db)) return da - db;
+
+  return (Number(a?.id) || 0) - (Number(b?.id) || 0);
+}
+
+export function sortDocumentsByNumberAsc(list) {
+  if (!Array.isArray(list)) return [];
+  return [...list].sort(compareDocumentsByNumberAsc);
+}
+
 export const invoiceService = {
   /**
    * Fetch documents with optional filtering
@@ -18,7 +63,7 @@ export const invoiceService = {
 
     const query = params.toString() ? `?${params.toString()}` : '';
     const res = await apiRequest(`/billing${query}`);
-    return res.data;
+    return sortDocumentsByNumberAsc(res.data);
   },
 
   /**
