@@ -544,19 +544,28 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                         </span>
                       </td>
                     )}
-                    {isProduct ? (
-                      <>
-                        <td style={{ padding: L.tdPad, textAlign: 'center', verticalAlign: 'top', fontSize: L.fontSize, fontWeight: 700, color: '#0f172a' }}>
-                          {item.qty || 1}
-                        </td>
-                        <td style={{ padding: L.tdPad, textAlign: 'right', verticalAlign: 'top', fontSize: L.fontSize, fontWeight: 700, color: '#0f172a' }}>
-                          {formatCurrency(item.rate || 0, currencySymbol)}
-                        </td>
-                        <td style={{ padding: L.tdPad, textAlign: 'right', verticalAlign: 'top', fontWeight: 800, color: '#0f172a', fontSize: L.itemTitle }}>
-                          {formatCurrency(item.amount || 0, currencySymbol)}
-                        </td>
-                      </>
-                    ) : (
+                    {isProduct ? (() => {
+                      const pQty = item.qty !== undefined && item.qty !== null && String(item.qty).trim() !== ''
+                        ? Math.max(0, parseFloat(item.qty) || 0)
+                        : 1;
+                      const pRate = Math.max(0, parseFloat(item.rate) || 0);
+                      const pAmount = (item.amount !== undefined && item.amount !== null && !Number.isNaN(Number(item.amount)))
+                        ? Number(item.amount)
+                        : Math.round(pQty * pRate * 100) / 100;
+                      return (
+                        <>
+                          <td style={{ padding: L.tdPad, textAlign: 'center', verticalAlign: 'top', fontSize: L.fontSize, fontWeight: 700, color: '#0f172a' }}>
+                            {pQty}
+                          </td>
+                          <td style={{ padding: L.tdPad, textAlign: 'right', verticalAlign: 'top', fontSize: L.fontSize, fontWeight: 700, color: '#0f172a' }}>
+                            {formatCurrency(pRate, currencySymbol)}
+                          </td>
+                          <td style={{ padding: L.tdPad, textAlign: 'right', verticalAlign: 'top', fontWeight: 800, color: '#0f172a', fontSize: L.itemTitle }}>
+                            {formatCurrency(pAmount, currencySymbol)}
+                          </td>
+                        </>
+                      );
+                    })() : (
                       <>
                         <td style={{ padding: L.tdPad, textAlign: 'center', verticalAlign: 'top', fontSize: L.fontSize, fontWeight: 700, color: '#0f172a' }}>
                           {formatServiceMetric(item)}
