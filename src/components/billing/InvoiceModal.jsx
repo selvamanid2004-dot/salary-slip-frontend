@@ -64,11 +64,21 @@ export default function InvoiceModal({
   const [clientPincode, setClientPincode] = useState('');
   const [clientGstin, setClientGstin] = useState('');
 
-  // Service & Product Line Items (manual text entry only, no preset names)
+  // Product dropdown presets (each color/item listed separately)
+  const PRODUCT_PRESET_OPTIONS = [
+    'Premium Wooden Diary Gift Combo',
+    'Premium Diary Gift Combo – Blue',
+    'Premium Diary Gift Combo – Brown',
+    'Premium Diary Gift Combo – Black',
+    'Premium Wooden Finished Frame Calendar'
+  ];
+
+  // Service & Product Line Items (manual text entry or product dropdown selection)
   const createBlankItem = (itemType = 'service') => ({
     id: Date.now() + Math.random(),
     item_type: itemType,
     service_title: '',
+    is_custom: false,
     description: '',
     sac_code: '',
     unit: itemType === 'product' ? 'Unit' : 'Project',
@@ -212,6 +222,7 @@ export default function InvoiceModal({
           id: it.id || `${itemType}-${idx + 1}`,
           item_type: itemType,
           service_title: title,
+          is_custom: Boolean(title && !PRODUCT_PRESET_OPTIONS.includes(title)),
           qty,
           rate,
           amount: round2(qty * rate)
@@ -425,6 +436,25 @@ export default function InvoiceModal({
     });
   };
 
+  const handleProductSelectChange = (index, selectedValue) => {
+    setProductItems(prev => prev.map((it, i) => {
+      if (i !== index) return it;
+      if (selectedValue === '__custom__') {
+        const wasPreset = PRODUCT_PRESET_OPTIONS.includes(it.service_title);
+        return {
+          ...it,
+          is_custom: true,
+          service_title: wasPreset ? '' : (it.service_title || '')
+        };
+      }
+      return {
+        ...it,
+        is_custom: false,
+        service_title: selectedValue
+      };
+    }));
+  };
+
   const addSectionItem = (section) => {
     updateSectionItems(section, prev => [...prev, createBlankItem(section)]);
   };
@@ -558,12 +588,13 @@ export default function InvoiceModal({
               amount: manualAmount
             };
           }
+          const { is_custom, ...cleanItem } = it;
           const qty = (it.qty !== undefined && it.qty !== null && String(it.qty).trim() !== '')
             ? Math.max(0, parseNum(it.qty, 0))
             : 1;
           const rate = Math.max(0, parseNum(it.rate, 0));
           return {
-            ...it,
+            ...cleanItem,
             item_type: itemType,
             service_title: String(it.service_title).trim(),
             qty,
@@ -1056,14 +1087,49 @@ export default function InvoiceModal({
                               <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
                                 {cfg.nameLabel}
                               </label>
-                              <input
-                                type="text"
-                                className="form-control form-control-sm"
-                                placeholder={cfg.namePlaceholder}
-                                value={item.service_title || ''}
-                                onChange={(e) => handleItemChange(cfg.section, idx, 'service_title', e.target.value)}
-                                style={{ fontWeight: 600 }}
-                              />
+                              {isServiceSection ? (
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm"
+                                  placeholder={cfg.namePlaceholder}
+                                  value={item.service_title || ''}
+                                  onChange={(e) => handleItemChange(cfg.section, idx, 'service_title', e.target.value)}
+                                  style={{ fontWeight: 600 }}
+                                />
+                              ) : (() => {
+                                const isPresetSelected = PRODUCT_PRESET_OPTIONS.includes(item.service_title);
+                                const selectVal = item.is_custom
+                                  ? '__custom__'
+                                  : (isPresetSelected ? item.service_title : '');
+                                return (
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                    <select
+                                      className="form-control form-control-sm"
+                                      value={selectVal}
+                                      onChange={(e) => handleProductSelectChange(idx, e.target.value)}
+                                      style={{ fontWeight: 600 }}
+                                    >
+                                      <option value="">-- Select Product --</option>
+                                      {PRODUCT_PRESET_OPTIONS.map((productTitle) => (
+                                        <option key={productTitle} value={productTitle}>
+                                          {productTitle}
+                                        </option>
+                                      ))}
+                                      <option value="__custom__">+ Custom Product (Type Manually)</option>
+                                    </select>
+                                    {item.is_custom && (
+                                      <input
+                                        type="text"
+                                        className="form-control form-control-sm"
+                                        placeholder="Enter custom product name"
+                                        value={item.service_title || ''}
+                                        onChange={(e) => handleItemChange('product', idx, 'service_title', e.target.value)}
+                                        style={{ fontWeight: 600 }}
+                                      />
+                                    )}
+                                  </div>
+                                );
+                              })()}
                             </div>
 
                             {billType === 'gst' ? (
