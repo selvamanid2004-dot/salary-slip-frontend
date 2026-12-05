@@ -145,7 +145,19 @@ export default function App() {
         employeeService.getEmployees().catch(() => [])
       ]);
 
-      if (health?.database) setDbStatus(health.database);
+      if (health?.database) {
+        setDbStatus(health.database);
+        if (health.database.isMySQL === false) {
+          setTimeout(() => {
+            checkServerHealth().then((retryHealth) => {
+              if (retryHealth?.database?.isMySQL) {
+                setDbStatus(retryHealth.database);
+                triggerRefresh();
+              }
+            }).catch(() => {});
+          }, 3500);
+        }
+      }
       if (comp) setCompany(comp);
       if (emps) setEmployees(emps);
     } catch (err) {
@@ -309,6 +321,41 @@ export default function App() {
         />
 
         <main className="page-body">
+          {dbStatus && dbStatus.isMySQL === false && (
+            <div
+              role="alert"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '12px',
+                padding: '12px 16px',
+                marginBottom: '18px',
+                borderRadius: '8px',
+                backgroundColor: '#fef2f2',
+                border: '1px solid #fecaca',
+                color: '#991b1b',
+                fontSize: '13px'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: '240px' }}>
+                <AlertTriangle size={18} style={{ flexShrink: 0, color: '#dc2626' }} />
+                <div>
+                  <strong>Live MySQL Database Reconnecting:</strong> Showing temporary fallback data while reconnecting to cloud MySQL ({dbStatus?.lastError?.code || dbStatus?.host || 'database'}). Your saved invoices, company profile, and records are safe—click Retry Connection instead of re-entering data.
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={triggerRefresh}
+                style={{ borderColor: '#fca5a5', color: '#991b1b', backgroundColor: '#ffffff' }}
+              >
+                Retry Connection
+              </button>
+            </div>
+          )}
+
           {currentTab === 'dashboard' && (
             <Dashboard
               onNavigate={setCurrentTab}
