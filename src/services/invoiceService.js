@@ -50,6 +50,38 @@ export function sortDocumentsByNumberAsc(list) {
   return [...list].sort(compareDocumentsByNumberAsc);
 }
 
+export function normalizeAdditionalCharges(rawDetails, rawTotal) {
+  let parsed = [];
+  if (Array.isArray(rawDetails)) {
+    parsed = rawDetails;
+  } else if (typeof rawDetails === 'string' && rawDetails.trim()) {
+    try {
+      const json = JSON.parse(rawDetails);
+      if (Array.isArray(json)) parsed = json;
+    } catch {
+      parsed = [];
+    }
+  }
+
+  let details = parsed
+    .map((entry, idx) => ({
+      id: entry?.id || `charge-${idx + 1}`,
+      label: String(entry?.label ?? entry?.title ?? entry?.name ?? '').trim(),
+      amount: Math.round(Math.max(0, parseFloat(entry?.amount) || 0) * 100) / 100
+    }))
+    .filter(e => e.amount > 0);
+
+  if (details.length === 0) {
+    const flatVal = Math.round(Math.max(0, parseFloat(rawTotal) || 0) * 100) / 100;
+    if (flatVal > 0) {
+      details = [{ id: 'charge-1', label: 'Additional Charges', amount: flatVal }];
+    }
+  }
+
+  const total = Math.round(details.reduce((sum, e) => sum + e.amount, 0) * 100) / 100;
+  return { additional_charges: total, additional_charges_details: details };
+}
+
 export const invoiceService = {
   /**
    * Fetch documents with optional filtering

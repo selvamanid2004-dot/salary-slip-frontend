@@ -89,6 +89,12 @@ export default function InvoiceModal({
   const [igstRate, setIgstRate] = useState('');
   const [discountType, setDiscountType] = useState('flat'); // 'flat' or 'percent'
   const [discountValue, setDiscountValue] = useState(0);
+  const createBlankAdditionalCharge = () => ({
+    id: Date.now() + Math.random(),
+    label: '',
+    amount: ''
+  });
+  const [additionalChargesList, setAdditionalChargesList] = useState(() => [createBlankAdditionalCharge()]);
   const [roundOff, setRoundOff] = useState('');
 
   // Bank, Terms & Notes
@@ -255,6 +261,33 @@ export default function InvoiceModal({
         setDiscountType('flat');
         setDiscountValue(parseFloat(editingInvoice.discount_amount) || 0);
       }
+
+      let loadedExtraCharges = [];
+      if (Array.isArray(editingInvoice.additional_charges_details)) {
+        loadedExtraCharges = editingInvoice.additional_charges_details;
+      } else if (typeof editingInvoice.additional_charges_details === 'string' && editingInvoice.additional_charges_details.trim()) {
+        try {
+          const parsedExtra = JSON.parse(editingInvoice.additional_charges_details);
+          if (Array.isArray(parsedExtra)) loadedExtraCharges = parsedExtra;
+        } catch {
+          loadedExtraCharges = [];
+        }
+      }
+      const mappedExtra = loadedExtraCharges
+        .map((ch, idx) => ({
+          id: ch?.id || `charge-${idx + 1}`,
+          label: String(ch?.label ?? ch?.title ?? '').trim(),
+          amount: ch?.amount !== undefined && ch?.amount !== null && parseFloat(ch.amount) > 0 ? String(ch.amount) : ''
+        }))
+        .filter(ch => ch.label || ch.amount);
+      if (mappedExtra.length > 0) {
+        setAdditionalChargesList(mappedExtra);
+      } else if (parseFloat(editingInvoice.additional_charges) > 0) {
+        setAdditionalChargesList([{ id: 'charge-1', label: 'Additional Charges', amount: String(parseFloat(editingInvoice.additional_charges)) }]);
+      } else {
+        setAdditionalChargesList([createBlankAdditionalCharge()]);
+      }
+
       const parsedEditRoundOff = parseFloat(editingInvoice.round_off);
       setRoundOff(!Number.isNaN(parsedEditRoundOff) && parsedEditRoundOff !== 0 ? String(parsedEditRoundOff) : '');
 
@@ -293,6 +326,7 @@ export default function InvoiceModal({
       setIgstRate('');
       setDiscountType('flat');
       setDiscountValue(0);
+      setAdditionalChargesList([createBlankAdditionalCharge()]);
       setRoundOff('');
 
       // Company defaults
@@ -382,6 +416,22 @@ export default function InvoiceModal({
     setTermsList(prev => prev.filter((_, i) => i !== index));
   };
 
+  // Additional Charges handlers
+  const handleAdditionalChargeChange = (index, field, value) => {
+    setAdditionalChargesList(prev => prev.map((ch, i) => (i === index ? { ...ch, [field]: value } : ch)));
+  };
+
+  const addAdditionalChargeRow = () => {
+    setAdditionalChargesList(prev => [...prev, createBlankAdditionalCharge()]);
+  };
+
+  const removeAdditionalChargeRow = (index) => {
+    setAdditionalChargesList(prev => {
+      if (prev.length <= 1) return [createBlankAdditionalCharge()];
+      return prev.filter((_, i) => i !== index);
+    });
+  };
+
   // Real-time calculation helpers (services use manual amount directly; products use qty * rate)
   const round2 = (num) => Math.round((Number(num) || 0) * 100) / 100;
   const allLineItems = [...serviceItems, ...productItems];
@@ -432,8 +482,19 @@ export default function InvoiceModal({
     }
   }
 
+  const validAdditionalCharges = additionalChargesList
+    .map((ch, idx) => ({
+      id: ch.id || `charge-${idx + 1}`,
+      label: String(ch.label || '').trim(),
+      amount: round2(Math.max(0, parseFloat(ch.amount) || 0))
+    }))
+    .filter(ch => ch.amount > 0);
+  const additionalChargesTotal = round2(
+    validAdditionalCharges.reduce((sum, ch) => sum + ch.amount, 0)
+  );
+
   const effectiveRoundOff = round2(parseFloat(roundOff) || 0);
-  const grandTotal = round2(Math.max(0, taxableAmount + totalTax + effectiveRoundOff));
+  const grandTotal = round2(Math.max(0, taxableAmount + totalTax + additionalChargesTotal + effectiveRoundOff));
 
   // Form submit
   const handleSubmit = async (e) => {
@@ -524,6 +585,8 @@ export default function InvoiceModal({
         igst_rate: billType === 'gst' && taxType === 'igst' ? effectiveIgstRate : 0,
         discount_rate: discountType === 'percent' ? parseFloat(discountValue) || 0 : 0,
         discount_amount: discountAmount,
+        additional_charges: additionalChargesTotal,
+        additional_charges_details: validAdditionalCharges,
         round_off: effectiveRoundOff,
         bank_name: bankName,
         bank_account_no: bankAccount,
@@ -1231,7 +1294,61 @@ export default function InvoiceModal({
                   </div>
                 </div>
 
-                {/* Round Off (Separate editable field below Tax & Discount) */}
+                {/* Additional Charges (Automatically included in Grand Total) */}
+                <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid var(--border-light)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                    <label className="form-label" style={{ fontSize: '11px', margin: 0 }}>
+                      Additional Charges (₹) <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(added to Grand Total)</span>
+                    </label>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      style={{ padding: '2px 8px', fontSize: '11px' }}
+                      onClick={addAdditionalChargeRow}
+                    >
+                      <Plus size={12} />
+                      Add Charge
+                    </button>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {additionalChargesList.map((charge, idx) => (
+                      <div key={charge.id || idx} style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          style={{ flex: 1 }}
+                          placeholder="Charge label (e.g. Delivery, Setup, Handling)"
+                          value={charge.label}
+                          onChange={(e) => handleAdditionalChargeChange(idx, 'label', e.target.value)}
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          className="form-control form-control-sm"
+                          style={{ width: '110px' }}
+                          placeholder="0.00"
+                          value={charge.amount}
+                          onChange={(e) => handleAdditionalChargeChange(idx, 'amount', e.target.value)}
+                        />
+                        {(additionalChargesList.length > 1 || charge.label || charge.amount) && (
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            style={{ color: 'var(--color-danger)', padding: '4px' }}
+                            title="Remove charge"
+                            onClick={() => removeAdditionalChargeRow(idx)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Round Off (Separate editable field below Tax, Discount & Additional Charges) */}
                 <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid var(--border-light)' }}>
                   <label className="form-label" style={{ fontSize: '11px' }}>
                     Round Off (₹) <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(+ to add, - to deduct)</span>
@@ -1303,6 +1420,17 @@ export default function InvoiceModal({
                         <span style={{ fontWeight: 700, color: '#1e40af' }}>{formatCurrency(totalTax)}</span>
                       </div>
                     </>
+                  )}
+
+                  {validAdditionalCharges.length > 0 && (
+                    <div style={{ borderTop: '1px solid var(--border-light)', paddingTop: '6px', marginTop: '4px', marginBottom: '4px' }}>
+                      {validAdditionalCharges.map((ch, idx) => (
+                        <div key={ch.id || idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px', marginBottom: '4px' }}>
+                          <span style={{ color: 'var(--text-secondary)' }}>{ch.label || 'Additional Charges'}:</span>
+                          <span style={{ fontWeight: 700, color: '#0f172a' }}>+{formatCurrency(ch.amount)}</span>
+                        </div>
+                      ))}
+                    </div>
                   )}
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginTop: '4px', marginBottom: '4px' }}>

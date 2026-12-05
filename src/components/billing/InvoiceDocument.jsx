@@ -8,6 +8,7 @@
 
 import React from 'react';
 import { formatCurrency } from '../../utils/formatters';
+import { normalizeAdditionalCharges } from '../../services/invoiceService';
 
 export default function InvoiceDocument({ invoice, company, id = 'invoice-document-to-export' }) {
   if (!invoice) return null;
@@ -90,6 +91,9 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
     : (taxableVal > 0 && Math.abs(cgstAmt - sgstAmt) > 0.01
       ? Math.round((sgstAmt / taxableVal) * 10000) / 100
       : Math.round(((Number(invoice.gst_rate ?? 0)) / 2) * 100) / 100);
+
+  const { additional_charges_details: additionalChargesList } =
+    normalizeAdditionalCharges(invoice.additional_charges_details, invoice.additional_charges);
 
   const roundOffVal = Math.round((parseFloat(invoice.round_off) || 0) * 100) / 100;
   const formatRoundOff = (val) => {
@@ -741,6 +745,17 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                       </tr>
                     </>
                   )}
+
+                  {additionalChargesList.map((ch, idx) => (
+                    <tr key={ch.id || idx}>
+                      <td style={{ padding: '6px 14px', fontSize: '13px', color: '#0f172a', fontWeight: 700, borderTop: '1px solid #e5e7eb' }}>
+                        {ch.label || 'Additional Charges'}:
+                      </td>
+                      <td style={{ padding: '6px 14px', fontSize: '13px', textAlign: 'right', fontWeight: 800, color: '#0f172a', borderTop: '1px solid #e5e7eb' }}>
+                        +{formatCurrency(ch.amount, currencySymbol)}
+                      </td>
+                    </tr>
+                  ))}
 
                   <tr>
                     <td style={{ padding: '6px 14px', fontSize: '13px', color: '#0f172a', fontWeight: 700, borderTop: '1px solid #e5e7eb' }}>
