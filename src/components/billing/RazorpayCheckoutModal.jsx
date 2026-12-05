@@ -5,8 +5,9 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { X, CreditCard, ShieldCheck, CheckCircle2, Loader2, AlertCircle } from 'lucide-react';
+import { X, CreditCard, ShieldCheck, CheckCircle2, Loader2, AlertCircle, Link2, RefreshCw, Copy } from 'lucide-react';
 import { paymentService } from '../../services/paymentService';
+import { getApiOrigin } from '../../services/api';
 import { formatCurrency } from '../../utils/formatters';
 
 const IT_SERVICES_PRESETS = [
@@ -25,9 +26,12 @@ export default function RazorpayCheckoutModal({
   onSuccess,
   showToast
 }) {
-  const [config, setConfig] = useState({ isConfigured: false, keyId: '' });
+  const [config, setConfig] = useState({ isConfigured: false, webhookConfigured: false, keyId: '' });
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isCreatingLink, setIsCreatingLink] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [generatedLink, setGeneratedLink] = useState(null);
 
   // Form State (zero hardcoded financial defaults)
   const [formData, setFormData] = useState({
@@ -202,8 +206,7 @@ export default function RazorpayCheckoutModal({
             }
           } catch (verErr) {
             console.error('Verification error:', verErr);
-            showToast('Payment verified, invoice generated in background.', 'info');
-            onClose();
+            showToast(verErr.message || 'Payment verification failed cleanly. Use Sync Paid Links if payment succeeded.', 'error');
           } finally {
             setIsProcessing(false);
           }
@@ -224,6 +227,64 @@ export default function RazorpayCheckoutModal({
       setIsProcessing(false);
     }
   };
+
+  const handleCreatePaymentLink = async () => {
+    if (!formData.clientName.trim() || !formData.clientPhone.trim()) {
+      showToast('Please enter Customer Name and Phone Number', 'error');
+      return;
+    }
+    if (amountVal <= 0) {
+      showToast('Please enter a valid amount', 'error');
+      return;
+    }
+    try {
+      setIsCreatingLink(true);
+      const res = await paymentService.createPaymentLink({
+        amount: amountVal,
+        clientName: formData.clientName,
+        clientCompany: formData.clientCompany,
+        clientEmail: formData.clientEmail,
+        clientPhone: formData.clientPhone,
+        clientAddress: formData.clientAddress,
+        clientCity: formData.clientCity,
+        clientPincode: formData.clientPincode,
+        clientGstin: formData.clientGstin,
+        serviceTitle: formData.serviceTitle,
+        serviceDescription: formData.serviceDescription,
+        sacCode: formData.sacCode,
+        isGst
+      });
+      if (res.success && res.data?.shortUrl) {
+        setGeneratedLink(res.data);
+        showToast('Razorpay Payment Link created! Share it with your customer.', 'success');
+      } else {
+        throw new Error(res.message || 'Failed to create Payment Link');
+      }
+    } catch (err) {
+      showToast(err.message || 'Failed to create Razorpay Payment Link', 'error');
+    } finally {
+      setIsCreatingLink(false);
+    }
+  };
+
+  const handleSyncPaidPayments = async () => {
+    try {
+      setIsSyncing(true);
+      const res = await paymentService.syncPaidPayments();
+      if (res.success) {
+        showToast(res.message || 'Synced paid Razorpay links.', 'success');
+        if (onSuccess && res.data?.invoices?.length > 0) {
+          onSuccess(res.data.invoices[0]);
+        }
+      }
+    } catch (err) {
+      showToast(err.message || 'Failed to sync Razorpay payments', 'error');
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const webhookEndpointUrl = `${getApiOrigin()}/api/payments/webhook`;
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -262,7 +323,7 @@ export default function RazorpayCheckoutModal({
 
         <form onSubmit={handleInitiatePayment} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
           <div className="modal-body" style={{ padding: '24px', overflowY: 'auto' }}>
-            {!config.isConfigured && !loadingConfig && (
+            {!loadingConfig && (!config.isConfigured || !config.webhookConfigured) && (
               <div
                 style={{
                   backgroundColor: '#fffbeb',
@@ -276,8 +337,17 @@ export default function RazorpayCheckoutModal({
                 }}
               >
                 <AlertCircle size={20} style={{ color: '#d97706', flexShrink: 0, marginTop: '2px' }} />
-                <div style={{ fontSize: '12.5px', color: '#92400e' }}>
-                  <strong>Razorpay API Keys Needed:</strong> Add <code>RAZORPAY_KEY_ID</code> and <code>RAZORPAY_KEY_SECRET</code> to your backend <code>.env</code> file (or Render environment variables). You can obtain these from your Razorpay Dashboard in Test or Live mode.
+                <div style={{ fontSize: '12px', color: '#92400e', lineHeight: 1.5 }}>
+                  {!config.isConfigured && (
+                    <div>
+                      <strong>Razorpay API Keys Needed:</strong> Set <code>RAZORPAY_KEY_ID</code> and <code>RAZORPAY_KEY_SECRET</code> in your backend <code>.env</code> or Render environment variables.
+                    </div>
+                  )}
+                  {!config.webhookConfigured && (
+                    <div style={{ marginTop: !config.isConfigured ? '4px' : 0 }}>
+                      <strong>Webhook Setup for Payment Links:</strong> Set <code>RAZORPAY_WEBHOOK_SECRET</code> on the backend and point Razorpay Dashboard Webhook (events: <code>payment_link.paid</code>, <code>payment.captured</code>, <code>order.paid</code>) to: <code style={{ userSelect: 'all' }}>{webhookEndpointUrl}</code>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -537,26 +607,82 @@ export default function RazorpayCheckoutModal({
             >
               <CheckCircle2 size={16} />
               <span>
-                <strong>Automatic Invoice Guarantee:</strong> As soon as payment succeeds, an official invoice will be created in your Billing Module with status <strong>Paid</strong>. You can view, download as PDF, or edit the service details at any time.
+                <strong>Automatic Invoice Guarantee:</strong> As soon as payment succeeds (Checkout or Payment Link webhook), an official sequential invoice will be created in your Billing Module with status <strong>Paid</strong>.
               </span>
             </div>
+
+            {generatedLink?.shortUrl && (
+              <div
+                style={{
+                  marginTop: '14px',
+                  padding: '12px 14px',
+                  borderRadius: '8px',
+                  backgroundColor: '#eff6ff',
+                  border: '1px solid #bfdbfe',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '12px',
+                  flexWrap: 'wrap'
+                }}
+              >
+                <div style={{ fontSize: '12.5px', color: '#1e3a8a' }}>
+                  <strong>Shareable Payment Link Ready:</strong>{' '}
+                  <a href={generatedLink.shortUrl} target="_blank" rel="noreferrer" style={{ color: '#1d4ed8', fontWeight: 700 }}>
+                    {generatedLink.shortUrl}
+                  </a>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(generatedLink.shortUrl);
+                    showToast('Payment link copied to clipboard', 'success');
+                  }}
+                >
+                  <Copy size={13} />
+                  Copy Link
+                </button>
+              </div>
+            )}
           </div>
 
-          <div className="modal-footer" style={{ padding: '16px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#64748b' }}>
+          <div className="modal-footer" style={{ padding: '16px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '12px', color: '#64748b' }}>
               <ShieldCheck size={16} style={{ color: '#10b981' }} />
-              <span>Secured by Razorpay Payments</span>
+              <span>Secured by Razorpay</span>
+              {config.isConfigured && (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={handleSyncPaidPayments}
+                  disabled={isSyncing}
+                  title="Check Razorpay for any paid payment links and generate missing invoices"
+                >
+                  <RefreshCw size={13} className={isSyncing ? 'spin' : ''} />
+                  {isSyncing ? 'Syncing...' : 'Sync Paid Links'}
+                </button>
+              )}
             </div>
 
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <button type="button" className="btn btn-outline" onClick={onClose} disabled={isProcessing}>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-outline" onClick={onClose} disabled={isProcessing || isCreatingLink}>
                 Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={isCreatingLink || isProcessing || amountVal <= 0 || !config.isConfigured}
+                onClick={handleCreatePaymentLink}
+              >
+                <Link2 size={15} />
+                {isCreatingLink ? 'Creating Link...' : 'Create Payment Link'}
               </button>
               <button
                 type="submit"
                 className="btn btn-primary"
-                disabled={isProcessing || amountVal <= 0}
-                style={{ minWidth: '200px' }}
+                disabled={isProcessing || isCreatingLink || amountVal <= 0}
+                style={{ minWidth: '185px' }}
               >
                 {isProcessing ? (
                   <>

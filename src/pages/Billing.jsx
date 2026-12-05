@@ -379,7 +379,7 @@ export default function Billing({
                 </tr>
               ) : (
                 documents.map((doc) => {
-                  const isQuotation = doc.doc_type === 'quotation';
+                  const isQuotation = String(doc.doc_type || '').trim().toLowerCase() === 'quotation';
                   const isGst = doc.bill_type === 'gst';
 
                   let items = [];

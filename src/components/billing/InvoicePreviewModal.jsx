@@ -21,7 +21,7 @@ export default function InvoicePreviewModal({
 
   if (!isOpen || !invoice) return null;
 
-  const isQuotation = invoice.doc_type === 'quotation';
+  const isQuotation = String(invoice.doc_type || '').trim().toLowerCase() === 'quotation';
   const safeDocNumber = String(invoice.doc_number || 'DOC').replace(/[\\/:*?"<>|]+/g, '-');
   const fileName = `${isQuotation ? 'Quotation' : 'Invoice'}_${safeDocNumber}_${(invoice.client_name || 'Client').replace(/\s+/g, '_')}.pdf`;
 

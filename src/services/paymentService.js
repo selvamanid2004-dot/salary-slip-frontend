@@ -31,6 +31,25 @@ export const paymentService = {
       method: 'POST',
       body: payload
     });
+  },
+
+  /**
+   * Creates a shareable Razorpay Payment Link
+   */
+  async createPaymentLink(payload) {
+    return apiRequest('/payments/create-payment-link', {
+      method: 'POST',
+      body: payload
+    });
+  },
+
+  /**
+   * Reconciles confirmed paid Razorpay payment links / payments into invoices
+   */
+  async syncPaidPayments() {
+    return apiRequest('/payments/sync', {
+      method: 'POST'
+    });
   }
 };
 

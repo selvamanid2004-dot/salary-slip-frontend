@@ -348,12 +348,27 @@ export default function InvoiceModal({
     }
   };
 
-  // Switch doc type on toggle
+  // Switch doc type on toggle (assigns sequential number when converting between Quotation and Invoice)
   const handleDocTypeChange = async (newType) => {
     setDocType(newType);
     if (!editingInvoice) {
       const nextNum = await fetchNextDocumentNumber(newType, issueDate);
       setDocNumber(nextNum);
+      setStatus(newType === 'quotation' ? 'draft' : 'unpaid');
+    } else if (newType !== editingInvoice.doc_type) {
+      const nextNum = await fetchNextDocumentNumber(newType, issueDate);
+      setDocNumber(nextNum);
+      if (newType === 'invoice') {
+        if (['draft', 'sent', 'accepted', 'declined'].includes(status)) {
+          setStatus('unpaid');
+        }
+        setNotes(prev => String(prev || '').replace(/Quotation valid for[^.\n]*\.?/gi, '').trim());
+      } else if (['unpaid', 'paid', 'cancelled'].includes(status)) {
+        setStatus('draft');
+      }
+    } else {
+      setDocNumber(editingInvoice.doc_number || '');
+      setStatus(editingInvoice.status || (newType === 'quotation' ? 'draft' : 'unpaid'));
     }
   };
 
