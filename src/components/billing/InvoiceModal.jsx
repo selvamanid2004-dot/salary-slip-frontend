@@ -1580,7 +1580,7 @@ export default function InvoiceModal({
                     className="form-control form-control-sm"
                     value={bankName}
                     onChange={(e) => setBankName(e.target.value)}
-                    placeholder="e.g. HDFC Bank Ltd."
+                    placeholder="e.g. ICICI Bank"
                   />
                 </div>
                 <div className="form-group">
@@ -1603,7 +1603,7 @@ export default function InvoiceModal({
                     className="form-control form-control-sm"
                     value={bankIfsc}
                     onChange={(e) => setBankIfsc(e.target.value)}
-                    placeholder="e.g. HDFC0001234"
+                    placeholder="e.g. ICIC0001234"
                   />
                 </div>
                 <div className="form-group">

@@ -394,7 +394,7 @@ export default function Settings({ showToast, onCompanyUpdated }) {
                     className="form-control"
                     value={formData.bank_name}
                     onChange={handleChange}
-                    placeholder="e.g. HDFC Bank Ltd."
+                    placeholder="e.g. ICICI Bank"
                   />
                 </div>
               </div>
@@ -420,7 +420,7 @@ export default function Settings({ showToast, onCompanyUpdated }) {
                     className="form-control"
                     value={formData.bank_ifsc_code}
                     onChange={handleChange}
-                    placeholder="e.g. HDFC0001234"
+                    placeholder="e.g. ICIC0001234"
                   />
                 </div>
               </div>
@@ -446,7 +446,7 @@ export default function Settings({ showToast, onCompanyUpdated }) {
                     className="form-control"
                     value={formData.bank_upi_id}
                     onChange={handleChange}
-                    placeholder="e.g. companyname@okhdfcbank"
+                    placeholder="e.g. companyname@icici"
                   />
                 </div>
               </div>
