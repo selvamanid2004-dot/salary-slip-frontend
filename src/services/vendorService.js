@@ -48,6 +48,30 @@ export const vendorService = {
     return res.data;
   },
 
+  async getBills(id) {
+    const res = await apiRequest(`/vendors/${id}/bills`);
+    return res.data || [];
+  },
+
+  async uploadBills(id, bills) {
+    const res = await apiRequest(`/vendors/${id}/bills`, {
+      method: 'POST',
+      body: { bills }
+    });
+    return res.data || [];
+  },
+
+  async getBillFile(id, billId) {
+    const res = await apiRequest(`/vendors/${id}/bills/${billId}`);
+    return res.data;
+  },
+
+  async deleteBill(id, billId) {
+    return apiRequest(`/vendors/${id}/bills/${billId}`, {
+      method: 'DELETE'
+    });
+  },
+
   async deleteRecord(id) {
     return apiRequest(`/vendors/${id}`, {
       method: 'DELETE'

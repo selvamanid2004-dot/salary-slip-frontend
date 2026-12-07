@@ -290,6 +290,81 @@ export function downloadVendorRecordPdf(record) {
     });
   }
 
+  // 5. Attached Vendor Bills & Invoices Table
+  const attachedBills = Array.isArray(record.bills) ? record.bills : [];
+  if (attachedBills.length > 0) {
+    cursorY += 6;
+    drawSectionHeader(`Attached Vendor Bills & Invoices (${attachedBills.length} ${attachedBills.length === 1 ? 'Document' : 'Documents'})`);
+
+    const bCols = [
+      { title: '#', width: 10, align: 'center' },
+      { title: 'Document File Name', width: 58, align: 'left' },
+      { title: 'Format', width: 20, align: 'center' },
+      { title: 'Bill Date', width: 32, align: 'left' },
+      { title: 'Bill Ref #', width: 32, align: 'left' },
+      { title: 'Uploaded', width: 26, align: 'left' }
+    ];
+
+    ensureSpace(16);
+    doc.setFillColor(30, 41, 59);
+    doc.setDrawColor(148, 163, 184);
+    let bColX = marginX;
+    bCols.forEach((c) => {
+      doc.rect(bColX, cursorY, c.width, 8, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(255, 255, 255);
+      const tx = c.align === 'center' ? bColX + c.width / 2 : bColX + 3;
+      doc.text(c.title, tx, cursorY + 5.5, { align: c.align === 'left' ? undefined : c.align });
+      bColX += c.width;
+    });
+    cursorY += 8;
+
+    attachedBills.forEach((b, idx) => {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      const nameLines = doc.splitTextToSize(String(b.file_name || 'Document'), bCols[1].width - 6);
+      const refLines = doc.splitTextToSize(String(b.bill_reference || '—'), bCols[4].width - 6);
+      const maxLines = Math.max(1, nameLines.length, refLines.length);
+      const rHeight = Math.max(9, maxLines * 4.2 + 4);
+
+      ensureSpace(rHeight);
+      bColX = marginX;
+      doc.setFillColor(idx % 2 === 0 ? 255 : 248, idx % 2 === 0 ? 255 : 250, idx % 2 === 0 ? 255 : 252);
+      doc.setDrawColor(203, 213, 225);
+
+      bCols.forEach((c) => {
+        doc.rect(bColX, cursorY, c.width, rHeight, 'FD');
+        bColX += c.width;
+      });
+
+      const fmtLabel = b.mime_type === 'application/pdf' ? 'PDF' : b.mime_type === 'image/png' ? 'PNG' : 'JPG';
+
+      doc.setTextColor(15, 23, 42);
+      bColX = marginX;
+      doc.text(String(idx + 1), bColX + bCols[0].width / 2, cursorY + 5.5, { align: 'center' });
+      bColX += bCols[0].width;
+
+      nameLines.forEach((l, li) => doc.text(l, bColX + 3, cursorY + 5.5 + li * 4.2));
+      bColX += bCols[1].width;
+
+      doc.setFont('helvetica', 'bold');
+      doc.text(fmtLabel, bColX + bCols[2].width / 2, cursorY + 5.5, { align: 'center' });
+      doc.setFont('helvetica', 'normal');
+      bColX += bCols[2].width;
+
+      doc.text(formatDetailedDate(b.bill_date), bColX + 3, cursorY + 5.5);
+      bColX += bCols[3].width;
+
+      refLines.forEach((l, li) => doc.text(l, bColX + 3, cursorY + 5.5 + li * 4.2));
+      bColX += bCols[4].width;
+
+      doc.text(b.created_at ? formatDetailedDate(b.created_at) : '—', bColX + 3, cursorY + 5.5);
+
+      cursorY += rHeight;
+    });
+  }
+
   // Notes section
   if (record.notes && String(record.notes).trim()) {
     cursorY += 5;

@@ -6,11 +6,12 @@
  * quick installment recording, and detailed A4 PDF export.
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Save, Download, Trash2, Edit, Loader2, FileText, Search, Eye,
   PlusCircle, Calendar, CreditCard, Building2, CheckCircle2, Clock,
-  AlertTriangle, X, RotateCcw, ChevronDown, ChevronUp
+  AlertTriangle, X, RotateCcw, ChevronDown, ChevronUp, Upload, Paperclip,
+  ExternalLink
 } from 'lucide-react';
 import { vendorService } from '../services/vendorService';
 import {
@@ -25,6 +26,48 @@ import { downloadVendorRecordPdf } from '../utils/vendorRecordPdf';
 const UNIT_OPTIONS = ['Unit', 'Pcs', 'Box', 'Set', 'Pack', 'Kg', 'Service'];
 const PAYMENT_MODES = ['Bank Transfer', 'UPI', 'Cash', 'Cheque', 'Card'];
 const STATUS_FILTERS = ['All', 'Pending', 'Partial', 'Paid', 'Overdue'];
+const ALLOWED_BILL_MIME_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/jpg', 'image/png']);
+const ALLOWED_BILL_EXT_REGEX = /\.(pdf|jpe?g|png)$/i;
+const MAX_BILL_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
+
+function formatFileSize(bytes) {
+  const num = Number(bytes) || 0;
+  if (num < 1024) return `${num} B`;
+  if (num < 1024 * 1024) return `${(num / 1024).toFixed(1)} KB`;
+  return `${(num / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error(`Failed to read file "${file.name}"`));
+    reader.readAsDataURL(file);
+  });
+}
+
+function base64ToBlobUrl(base64Data, mimeType) {
+  const cleanB64 = String(base64Data || '').replace(/^data:[^;]+;base64,/, '');
+  const binary = window.atob(cleanB64);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  const blob = new Blob([bytes], { type: mimeType || 'application/octet-stream' });
+  return URL.createObjectURL(blob);
+}
+
+function getFileFormatBadge(mimeType, fileName) {
+  const lower = String(fileName || '').toLowerCase();
+  if (mimeType === 'application/pdf' || lower.endsWith('.pdf')) {
+    return { label: 'PDF', bg: '#fef2f2', color: '#b91c1c', border: '#fecaca' };
+  }
+  if (mimeType === 'image/png' || lower.endsWith('.png')) {
+    return { label: 'PNG', bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' };
+  }
+  return { label: 'JPG', bg: '#f0fdf4', color: '#15803d', border: '#bbf7d0' };
+}
 
 function createEmptyForm() {
   const today = getTodayISODate();
@@ -82,7 +125,7 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
     to_date: ''
   });
 
-  // Modals
+  // Modals & Bills State
   const [detailRecord, setDetailRecord] = useState(null);
   const [payModalRecord, setPayModalRecord] = useState(null);
   const [payForm, setPayForm] = useState({
@@ -93,6 +136,21 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
     notes: ''
   });
   const [paying, setPaying] = useState(false);
+
+  const [pendingFormBills, setPendingFormBills] = useState([]);
+  const [modalUploadBills, setModalUploadBills] = useState([]);
+  const [uploadingBills, setUploadingBills] = useState(false);
+  const [previewBill, setPreviewBill] = useState(null);
+  const [loadingBillId, setLoadingBillId] = useState(null);
+  const modalBillsSectionRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (previewBill?.blobUrl) {
+        URL.revokeObjectURL(previewBill.blobUrl);
+      }
+    };
+  }, [previewBill]);
 
   useEffect(() => {
     loadRecords();
@@ -204,6 +262,147 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
     );
   }, [filteredRecords]);
 
+  const prepareBillFiles = async (fileList, defaultDate, defaultRef) => {
+    const picked = Array.from(fileList || []);
+    if (picked.length === 0) return [];
+    const prepared = [];
+    for (const file of picked) {
+      const mimeOk = ALLOWED_BILL_MIME_TYPES.has((file.type || '').toLowerCase());
+      const extOk = ALLOWED_BILL_EXT_REGEX.test(file.name || '');
+      if (!mimeOk && !extOk) {
+        showToast(`"${file.name}" is not supported. Allowed formats: PDF, JPG, JPEG, PNG.`, 'error');
+        continue;
+      }
+      if (file.size > MAX_BILL_FILE_SIZE) {
+        showToast(`"${file.name}" exceeds 10 MB maximum file size.`, 'error');
+        continue;
+      }
+      const dataUrl = await readFileAsDataUrl(file);
+      const baseRef = String(defaultRef || '').trim() || file.name.replace(/\.[^.]+$/, '');
+      prepared.push({
+        localId: `bill-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        file_name: file.name,
+        mime_type: file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg'),
+        file_size: file.size,
+        bill_date: defaultDate || getTodayISODate(),
+        bill_reference: baseRef,
+        notes: '',
+        file_data: dataUrl
+      });
+    }
+    return prepared;
+  };
+
+  const handleFormBillFilesChange = async (e) => {
+    const items = await prepareBillFiles(
+      e.target.files,
+      formData.transaction_date || getTodayISODate(),
+      formData.bill_reference
+    );
+    if (items.length > 0) {
+      setPendingFormBills(prev => [...prev, ...items]);
+    }
+    e.target.value = '';
+  };
+
+  const handleModalBillFilesChange = async (e) => {
+    const items = await prepareBillFiles(
+      e.target.files,
+      detailRecord?.transaction_date || getTodayISODate(),
+      detailRecord?.bill_reference || ''
+    );
+    if (items.length > 0) {
+      setModalUploadBills(prev => [...prev, ...items]);
+    }
+    e.target.value = '';
+  };
+
+  const handleUploadModalBills = async () => {
+    if (!detailRecord || modalUploadBills.length === 0) return;
+    for (const b of modalUploadBills) {
+      if (!b.bill_date) {
+        showToast(`Please select a Bill Date for "${b.file_name}"`, 'error');
+        return;
+      }
+      if (!String(b.bill_reference || '').trim()) {
+        showToast(`Please enter a Bill Reference Number for "${b.file_name}"`, 'error');
+        return;
+      }
+    }
+    try {
+      setUploadingBills(true);
+      await vendorService.uploadBills(detailRecord.id, modalUploadBills);
+      showToast(`Uploaded ${modalUploadBills.length} bill${modalUploadBills.length === 1 ? '' : 's'} to #VPR-${detailRecord.id}.`, 'success');
+      setModalUploadBills([]);
+      await loadRecords();
+    } catch (err) {
+      showToast(err.message || 'Failed to upload vendor bills', 'error');
+    } finally {
+      setUploadingBills(false);
+    }
+  };
+
+  const handleViewBill = async (recordId, bill) => {
+    try {
+      setLoadingBillId(bill.id);
+      const fullBill = await vendorService.getBillFile(recordId, bill.id);
+      const blobUrl = base64ToBlobUrl(fullBill.file_data, fullBill.mime_type);
+      setPreviewBill(prev => {
+        if (prev?.blobUrl) URL.revokeObjectURL(prev.blobUrl);
+        return { ...fullBill, blobUrl };
+      });
+    } catch (err) {
+      showToast(err.message || 'Failed to load bill preview', 'error');
+    } finally {
+      setLoadingBillId(null);
+    }
+  };
+
+  const handleClosePreview = () => {
+    setPreviewBill(prev => {
+      if (prev?.blobUrl) URL.revokeObjectURL(prev.blobUrl);
+      return null;
+    });
+  };
+
+  const handleDownloadBill = async (recordId, bill) => {
+    try {
+      setLoadingBillId(bill.id);
+      const fullBill = await vendorService.getBillFile(recordId, bill.id);
+      const blobUrl = base64ToBlobUrl(fullBill.file_data, fullBill.mime_type);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = fullBill.file_name || 'vendor_bill';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+    } catch (err) {
+      showToast(err.message || 'Failed to download bill', 'error');
+    } finally {
+      setLoadingBillId(null);
+    }
+  };
+
+  const handleDeleteBill = async (recordId, bill) => {
+    if (!window.confirm(`Permanently delete uploaded bill "${bill.file_name}" (Ref: ${bill.bill_reference})?`)) {
+      return;
+    }
+    try {
+      setLoadingBillId(bill.id);
+      await vendorService.deleteBill(recordId, bill.id);
+      if (previewBill?.id === bill.id) {
+        handleClosePreview();
+      }
+      showToast('Uploaded bill deleted permanently.', 'success');
+      await loadRecords();
+    } catch (err) {
+      showToast(err.message || 'Failed to delete uploaded bill', 'error');
+    } finally {
+      setLoadingBillId(null);
+    }
+  };
+
   const handleSave = async (e) => {
     e.preventDefault();
 
@@ -231,6 +430,16 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
       showToast('Paid Amount cannot be negative', 'error');
       return;
     }
+    for (const b of pendingFormBills) {
+      if (!b.bill_date) {
+        showToast(`Please select a Bill Date for attached file "${b.file_name}"`, 'error');
+        return;
+      }
+      if (!String(b.bill_reference || '').trim()) {
+        showToast(`Please enter a Bill Reference Number for attached file "${b.file_name}"`, 'error');
+        return;
+      }
+    }
 
     try {
       setSaving(true);
@@ -257,16 +466,27 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
         notes: formData.notes.trim()
       };
 
+      let savedRecord;
       if (editingId) {
-        await vendorService.updateRecord(editingId, payload);
-        showToast('Vendor payment record updated successfully.', 'success');
+        savedRecord = await vendorService.updateRecord(editingId, payload);
       } else {
-        await vendorService.createRecord(payload);
-        showToast('Vendor payment record saved successfully.', 'success');
+        savedRecord = await vendorService.createRecord(payload);
       }
+
+      if (pendingFormBills.length > 0 && savedRecord?.id) {
+        await vendorService.uploadBills(savedRecord.id, pendingFormBills);
+      }
+
+      showToast(
+        editingId
+          ? `Vendor payment record updated${pendingFormBills.length ? ` with ${pendingFormBills.length} bill(s)` : ''}.`
+          : `Vendor payment record saved${pendingFormBills.length ? ` with ${pendingFormBills.length} bill(s)` : ''}.`,
+        'success'
+      );
 
       setEditingId(null);
       setEditingHasMultiPayments(false);
+      setPendingFormBills([]);
       setFormData(createEmptyForm());
       await loadRecords();
     } catch (err) {
@@ -308,6 +528,7 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
   const handleCancelEdit = () => {
     setEditingId(null);
     setEditingHasMultiPayments(false);
+    setPendingFormBills([]);
     setFormData(createEmptyForm());
   };
 
@@ -757,6 +978,123 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
                 </div>
               </div>
 
+              <hr style={{ border: 'none', borderTop: '1px solid var(--border-color)', margin: '18px 0' }} />
+
+              {/* Section 4: Upload Vendor Bills & Invoices */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '10px' }}>
+                <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Paperclip size={14} /> 4. Upload Vendor Bills & Invoices (PDF, JPG, JPEG, PNG)
+                </div>
+                <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', margin: 0 }}>
+                  <Upload size={14} /> Select Bill File(s)
+                  <input
+                    type="file"
+                    multiple
+                    accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                    style={{ display: 'none' }}
+                    onChange={handleFormBillFilesChange}
+                  />
+                </label>
+              </div>
+
+              {pendingFormBills.length === 0 ? (
+                <div style={{ padding: '12px 14px', borderRadius: '8px', border: '1px dashed var(--border-color)', backgroundColor: '#f8fafc', fontSize: '12.5px', color: 'var(--text-secondary)', marginBottom: '6px' }}>
+                  Optional: Attach one or multiple vendor bill/invoice documents (PDF, JPG, JPEG, or PNG, max 10 MB each). You can also upload bills after saving.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '12px' }}>
+                  {pendingFormBills.map((bill, idx) => {
+                    const fmt = getFileFormatBadge(bill.mime_type, bill.file_name);
+                    return (
+                      <div
+                        key={bill.localId}
+                        style={{
+                          padding: '12px',
+                          borderRadius: '8px',
+                          border: '1px solid var(--border-color)',
+                          backgroundColor: '#f8fafc',
+                          display: 'grid',
+                          gridTemplateColumns: '1.6fr 1fr 1.2fr 1.2fr auto',
+                          gap: '10px',
+                          alignItems: 'center'
+                        }}
+                      >
+                        <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, fontSize: '13px' }}>
+                            <span style={{ fontSize: '10.5px', fontWeight: 700, padding: '1px 6px', borderRadius: '4px', backgroundColor: fmt.bg, color: fmt.color, border: `1px solid ${fmt.border}` }}>
+                              {fmt.label}
+                            </span>
+                            <span style={{ wordBreak: 'break-all' }}>{bill.file_name}</span>
+                          </div>
+                          <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                            Size: {formatFileSize(bill.file_size)} · Ready to save permanently
+                          </div>
+                        </div>
+
+                        <div>
+                          <label style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '2px' }}>
+                            Bill Date *
+                          </label>
+                          <input
+                            type="date"
+                            className="form-control"
+                            value={bill.bill_date}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setPendingFormBills(prev => prev.map((b, i) => (i === idx ? { ...b, bill_date: val } : b)));
+                            }}
+                            required
+                          />
+                        </div>
+
+                        <div>
+                          <label style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '2px' }}>
+                            Bill Ref Number *
+                          </label>
+                          <input
+                            type="text"
+                            className="form-control"
+                            placeholder="e.g., INV-2026-089"
+                            value={bill.bill_reference}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setPendingFormBills(prev => prev.map((b, i) => (i === idx ? { ...b, bill_reference: val } : b)));
+                            }}
+                            required
+                          />
+                        </div>
+
+                        <div>
+                          <label style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '2px' }}>
+                            Document Note
+                          </label>
+                          <input
+                            type="text"
+                            className="form-control"
+                            placeholder="Optional note"
+                            value={bill.notes}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setPendingFormBills(prev => prev.map((b, i) => (i === idx ? { ...b, notes: val } : b)));
+                            }}
+                          />
+                        </div>
+
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          style={{ color: 'var(--color-danger)' }}
+                          onClick={() => setPendingFormBills(prev => prev.filter((_, i) => i !== idx))}
+                          title="Remove from upload queue"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
               <div className="form-actions-row" style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px' }}>
                 {editingId && (
                   <button type="button" className="btn btn-outline" onClick={handleCancelEdit} disabled={saving}>
@@ -865,6 +1203,7 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
                 <th>Product & Qty</th>
                 <th>Detailed Date Timeline</th>
                 <th>Payment Info & Status</th>
+                <th>Uploaded Bills</th>
                 <th style={{ textAlign: 'right' }}>Total Price</th>
                 <th style={{ textAlign: 'right' }}>Paid</th>
                 <th style={{ textAlign: 'right' }}>Balance</th>
@@ -874,13 +1213,13 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="8" style={{ textAlign: 'center', padding: '36px', color: 'var(--text-secondary)' }}>
+                  <td colSpan="9" style={{ textAlign: 'center', padding: '36px', color: 'var(--text-secondary)' }}>
                     Loading vendor payment records...
                   </td>
                 </tr>
               ) : filteredRecords.length === 0 ? (
                 <tr>
-                  <td colSpan="8" style={{ textAlign: 'center', padding: '44px 20px', color: 'var(--text-secondary)' }}>
+                  <td colSpan="9" style={{ textAlign: 'center', padding: '44px 20px', color: 'var(--text-secondary)' }}>
                     <FileText size={36} style={{ opacity: 0.35, margin: '0 auto 10px' }} />
                     <div style={{ fontWeight: 600, fontSize: '15px', color: 'var(--text-main)' }}>
                       {records.length === 0 ? 'No vendor payment records yet' : 'No records match your filters'}
@@ -988,6 +1327,37 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
                         {rec.payment_reference && (
                           <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
                             Ref: {rec.payment_reference}
+                          </div>
+                        )}
+                      </td>
+
+                      <td style={{ minWidth: '145px' }}>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          style={{
+                            padding: '4px 10px',
+                            fontSize: '12px',
+                            borderColor: (rec.bills?.length || 0) > 0 ? '#bfdbfe' : 'var(--border-color)',
+                            backgroundColor: (rec.bills?.length || 0) > 0 ? '#eff6ff' : '#ffffff',
+                            color: (rec.bills?.length || 0) > 0 ? '#1d4ed8' : 'var(--text-secondary)'
+                          }}
+                          onClick={() => {
+                            setDetailRecord(rec);
+                            setModalUploadBills([]);
+                            setTimeout(() => modalBillsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+                          }}
+                          title="Manage, view, or upload bills for this vendor record"
+                        >
+                          <Paperclip size={13} />
+                          {(rec.bills?.length || 0) > 0
+                            ? `${rec.bills.length} Bill${rec.bills.length === 1 ? '' : 's'}`
+                            : 'Upload Bill'}
+                        </button>
+                        {(rec.bills?.length || 0) > 0 && (
+                          <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px', lineHeight: 1.35 }}>
+                            Latest: <strong>{rec.bills[0].bill_reference}</strong>
+                            <div>{formatDetailedDate(rec.bills[0].bill_date)}</div>
                           </div>
                         )}
                       </td>
@@ -1204,6 +1574,175 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
                 )}
               </div>
 
+              {/* Uploaded Bills & Invoices Manager inside Vendor Record */}
+              <div ref={modalBillsSectionRef} style={{ padding: '14px', borderRadius: '8px', border: '1px solid var(--border-color)', backgroundColor: '#f8fafc' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '10px' }}>
+                  <div style={{ fontSize: '13.5px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Paperclip size={15} /> Uploaded Vendor Bills & Invoices ({detailRecord.bills?.length || 0})
+                  </div>
+                  <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', margin: 0, backgroundColor: '#ffffff' }}>
+                    <Upload size={14} /> Add Bill(s) (PDF / JPG / PNG)
+                    <input
+                      type="file"
+                      multiple
+                      accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                      style={{ display: 'none' }}
+                      onChange={handleModalBillFilesChange}
+                    />
+                  </label>
+                </div>
+
+                {/* Pending files selected in modal awaiting Bill Date & Bill Ref verification */}
+                {modalUploadBills.length > 0 && (
+                  <div style={{ marginBottom: '12px', padding: '12px', borderRadius: '8px', backgroundColor: '#ffffff', border: '1px solid #bfdbfe' }}>
+                    <div style={{ fontSize: '12px', fontWeight: 700, color: '#1d4ed8', marginBottom: '8px' }}>
+                      New Bills Ready to Upload ({modalUploadBills.length})
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {modalUploadBills.map((b, idx) => (
+                        <div key={b.localId} style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr 1.1fr auto', gap: '8px', alignItems: 'center' }}>
+                          <div style={{ fontSize: '12.5px', fontWeight: 600, wordBreak: 'break-all' }}>
+                            {b.file_name} <span style={{ fontWeight: 400, color: 'var(--text-secondary)' }}>({formatFileSize(b.file_size)})</span>
+                          </div>
+                          <input
+                            type="date"
+                            className="form-control"
+                            value={b.bill_date}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setModalUploadBills(prev => prev.map((item, i) => (i === idx ? { ...item, bill_date: val } : item)));
+                            }}
+                            title="Bill Date"
+                          />
+                          <input
+                            type="text"
+                            className="form-control"
+                            placeholder="Bill Ref # *"
+                            value={b.bill_reference}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setModalUploadBills(prev => prev.map((item, i) => (i === idx ? { ...item, bill_reference: val } : item)));
+                            }}
+                            title="Bill Reference Number"
+                          />
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            style={{ color: 'var(--color-danger)' }}
+                            onClick={() => setModalUploadBills(prev => prev.filter((_, i) => i !== idx))}
+                            title="Remove"
+                          >
+                            <X size={15} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '10px' }}>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={() => setModalUploadBills([])}
+                        disabled={uploadingBills}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={handleUploadModalBills}
+                        disabled={uploadingBills}
+                      >
+                        {uploadingBills ? <Loader2 size={14} className="spin" /> : <Upload size={14} />}
+                        {uploadingBills ? 'Uploading...' : `Save ${modalUploadBills.length} Bill(s)`}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {(!detailRecord.bills || detailRecord.bills.length === 0) ? (
+                  <div style={{ padding: '16px', textAlign: 'center', borderRadius: '8px', backgroundColor: '#ffffff', border: '1px dashed var(--border-color)', color: 'var(--text-secondary)', fontSize: '12.5px' }}>
+                    No vendor bills uploaded yet. Click "Add Bill(s)" above to attach PDF, JPG, JPEG, or PNG documents.
+                  </div>
+                ) : (
+                  <div className="table-responsive" style={{ backgroundColor: '#ffffff', borderRadius: '8px' }}>
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Document</th>
+                          <th>Bill Date</th>
+                          <th>Bill Ref #</th>
+                          <th>Uploaded On</th>
+                          <th style={{ textAlign: 'right' }}>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {detailRecord.bills.map((bill) => {
+                          const fmt = getFileFormatBadge(bill.mime_type, bill.file_name);
+                          const isBusy = loadingBillId === bill.id;
+                          return (
+                            <tr key={bill.id}>
+                              <td>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                  <span style={{ fontSize: '10.5px', fontWeight: 700, padding: '1px 6px', borderRadius: '4px', backgroundColor: fmt.bg, color: fmt.color, border: `1px solid ${fmt.border}` }}>
+                                    {fmt.label}
+                                  </span>
+                                  <span style={{ fontWeight: 600, fontSize: '12.5px', wordBreak: 'break-all' }}>{bill.file_name}</span>
+                                </div>
+                                <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                                  {formatFileSize(bill.file_size)}{bill.notes ? ` · ${bill.notes}` : ''}
+                                </div>
+                              </td>
+                              <td style={{ fontSize: '12px', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                                {formatDetailedDate(bill.bill_date)}
+                                <div style={{ fontSize: '10.5px', fontWeight: 400, color: 'var(--text-secondary)' }}>{bill.bill_date}</div>
+                              </td>
+                              <td style={{ fontWeight: 700, fontSize: '12.5px' }}>{bill.bill_reference}</td>
+                              <td style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
+                                {formatDateTime(bill.created_at)}
+                              </td>
+                              <td style={{ textAlign: 'right' }}>
+                                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '5px' }}>
+                                  <button
+                                    type="button"
+                                    className="btn btn-outline btn-sm"
+                                    style={{ padding: '4px 8px' }}
+                                    onClick={() => handleViewBill(detailRecord.id, bill)}
+                                    disabled={isBusy}
+                                    title="View Document"
+                                  >
+                                    {isBusy ? <Loader2 size={13} className="spin" /> : <Eye size={13} />} View
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-primary btn-sm"
+                                    style={{ padding: '4px 8px' }}
+                                    onClick={() => handleDownloadBill(detailRecord.id, bill)}
+                                    disabled={isBusy}
+                                    title="Download Document"
+                                  >
+                                    <Download size={13} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="icon-btn"
+                                    style={{ color: 'var(--color-danger)' }}
+                                    onClick={() => handleDeleteBill(detailRecord.id, bill)}
+                                    disabled={isBusy}
+                                    title="Delete Document"
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
               {detailRecord.notes && (
                 <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#fffbeb', border: '1px solid #fde68a', fontSize: '13px' }}>
                   <strong>Notes: </strong>{detailRecord.notes}
@@ -1328,6 +1867,75 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
                 </div>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Uploaded Bill Document Viewer Modal */}
+      {previewBill && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.72)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1200,
+            padding: '20px'
+          }}
+          onClick={handleClosePreview}
+        >
+          <div
+            className="card"
+            style={{ width: '100%', maxWidth: '920px', height: '88vh', display: 'flex', flexDirection: 'column', margin: 0, overflow: 'hidden' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800 }}>
+                  {previewBill.file_name}
+                </h3>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                  Bill Ref: <strong>{previewBill.bill_reference}</strong> · Bill Date: <strong>{formatDetailedDate(previewBill.bill_date)}</strong> · Size: {formatFileSize(previewBill.file_size)}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <a
+                  href={previewBill.blobUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-outline btn-sm"
+                >
+                  <ExternalLink size={14} /> Open Tab
+                </a>
+                <a
+                  href={previewBill.blobUrl}
+                  download={previewBill.file_name}
+                  className="btn btn-primary btn-sm"
+                >
+                  <Download size={14} /> Download
+                </a>
+                <button type="button" className="icon-btn" onClick={handleClosePreview}>
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            <div style={{ flex: 1, backgroundColor: '#1e293b', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'auto', padding: previewBill.mime_type === 'application/pdf' ? 0 : '16px' }}>
+              {previewBill.mime_type === 'application/pdf' ? (
+                <iframe
+                  src={previewBill.blobUrl}
+                  title={previewBill.file_name}
+                  style={{ width: '100%', height: '100%', border: 'none', backgroundColor: '#ffffff' }}
+                />
+              ) : (
+                <img
+                  src={previewBill.blobUrl}
+                  alt={previewBill.file_name}
+                  style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: '6px', boxShadow: '0 8px 30px rgba(0,0,0,0.4)' }}
+                />
+              )}
+            </div>
           </div>
         </div>
       )}
