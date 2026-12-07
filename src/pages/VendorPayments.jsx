@@ -1,32 +1,98 @@
 /**
  * @file VendorPayments.jsx
- * @description Simple Vendor Payment Record Module.
- * Captures only: Vendor Name, Mobile Number, Address, Product Name,
- * Product Price, Advance Paid Amount, and Outstanding Balance,
- * saves records, and downloads cleanly formatted A4 PDFs.
+ * @description Enhanced Vendor & Transaction Management Module.
+ * Displays complete vendor details, detailed transaction/payment/due date tracking,
+ * installment payment history, search & date-range filtering, detail inspection modal,
+ * quick installment recording, and detailed A4 PDF export.
  */
 
-import React, { useState, useEffect } from 'react';
-import { Save, Download, Trash2, Edit, Loader2, FileText } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  Save, Download, Trash2, Edit, Loader2, FileText, Search, Eye,
+  PlusCircle, Calendar, CreditCard, Building2, CheckCircle2, Clock,
+  AlertTriangle, X, RotateCcw, ChevronDown, ChevronUp
+} from 'lucide-react';
 import { vendorService } from '../services/vendorService';
-import { formatCurrency } from '../utils/formatters';
+import {
+  formatCurrency,
+  formatDetailedDate,
+  formatDateTime,
+  getTodayISODate,
+  getDueDateStatusText
+} from '../utils/formatters';
 import { downloadVendorRecordPdf } from '../utils/vendorRecordPdf';
 
-const EMPTY_FORM = {
-  vendor_name: '',
-  mobile_number: '',
-  address: '',
-  product_name: '',
-  product_price: '',
-  advance_paid_amount: ''
-};
+const UNIT_OPTIONS = ['Unit', 'Pcs', 'Box', 'Set', 'Pack', 'Kg', 'Service'];
+const PAYMENT_MODES = ['Bank Transfer', 'UPI', 'Cash', 'Cheque', 'Card'];
+const STATUS_FILTERS = ['All', 'Pending', 'Partial', 'Paid', 'Overdue'];
+
+function createEmptyForm() {
+  const today = getTodayISODate();
+  return {
+    vendor_name: '',
+    vendor_company: '',
+    mobile_number: '',
+    email: '',
+    gst_number: '',
+    address: '',
+    bill_reference: '',
+    product_name: '',
+    quantity: '1',
+    unit: 'Unit',
+    unit_price: '',
+    product_price: '',
+    advance_paid_amount: '0',
+    transaction_date: today,
+    payment_date: '',
+    due_date: '',
+    payment_mode: 'Bank Transfer',
+    payment_reference: '',
+    notes: ''
+  };
+}
+
+function getStatusBadgeStyle(rec) {
+  if (rec.is_overdue) {
+    return { bg: '#fef2f2', color: '#b91c1c', border: '#fecaca', label: `Overdue (${rec.days_overdue}d)` };
+  }
+  if (rec.payment_status === 'Paid') {
+    return { bg: '#ecfdf5', color: '#047857', border: '#a7f3d0', label: 'Paid' };
+  }
+  if (rec.payment_status === 'Partial') {
+    return { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe', label: 'Partial' };
+  }
+  return { bg: '#fffbeb', color: '#b45309', border: '#fde68a', label: 'Pending' };
+}
 
 export default function VendorPayments({ showToast, refreshTrigger }) {
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [formData, setFormData] = useState(EMPTY_FORM);
+  const [editingHasMultiPayments, setEditingHasMultiPayments] = useState(false);
+  const [showForm, setShowForm] = useState(true);
+  const [formData, setFormData] = useState(createEmptyForm);
+
+  // Search & Filter states
+  const [filters, setFilters] = useState({
+    search: '',
+    status: 'All',
+    payment_mode: 'All',
+    from_date: '',
+    to_date: ''
+  });
+
+  // Modals
+  const [detailRecord, setDetailRecord] = useState(null);
+  const [payModalRecord, setPayModalRecord] = useState(null);
+  const [payForm, setPayForm] = useState({
+    amount: '',
+    date: getTodayISODate(),
+    mode: 'Bank Transfer',
+    reference: '',
+    notes: ''
+  });
+  const [paying, setPaying] = useState(false);
 
   useEffect(() => {
     loadRecords();
@@ -37,6 +103,8 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
       setLoading(true);
       const list = await vendorService.getRecords();
       setRecords(list);
+      // Keep open detail modal synced if the record updated
+      setDetailRecord(prev => (prev ? list.find(item => item.id === prev.id) || null : null));
     } catch (err) {
       showToast(err.message || 'Failed to load vendor payment records', 'error');
     } finally {
@@ -45,12 +113,96 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
   };
 
   const setField = (field, value) => {
-    setFormData(prev => ({ ...prev, [field]: value }));
+    setFormData((prev) => {
+      const next = { ...prev, [field]: value };
+      if (field === 'quantity' || field === 'unit_price') {
+        const q = parseFloat(next.quantity);
+        const up = parseFloat(next.unit_price);
+        if (!Number.isNaN(q) && q > 0 && !Number.isNaN(up) && up >= 0) {
+          next.product_price = String(Math.round(q * up * 100) / 100);
+        }
+      } else if (field === 'product_price') {
+        const q = parseFloat(next.quantity) || 1;
+        const total = parseFloat(value);
+        if (!Number.isNaN(total) && total >= 0 && q > 0) {
+          next.unit_price = String(Math.round((total / q) * 100) / 100);
+        }
+      }
+      if (field === 'advance_paid_amount') {
+        const paid = parseFloat(value) || 0;
+        if (paid > 0 && !prev.payment_date) {
+          next.payment_date = prev.transaction_date || getTodayISODate();
+        }
+      }
+      return next;
+    });
   };
 
   const productPriceVal = Math.max(0, parseFloat(formData.product_price) || 0);
   const advancePaidVal = Math.max(0, parseFloat(formData.advance_paid_amount) || 0);
   const outstandingBalanceVal = Math.max(0, Math.round((productPriceVal - advancePaidVal) * 100) / 100);
+  const formStatusPreview =
+    productPriceVal > 0 && advancePaidVal >= productPriceVal
+      ? 'Paid'
+      : advancePaidVal > 0
+        ? 'Partial'
+        : 'Pending';
+
+  // Client-side instant filtering + summary totals
+  const filteredRecords = useMemo(() => {
+    const q = filters.search.trim().toLowerCase();
+    return records.filter((rec) => {
+      if (q) {
+        const haystack = [
+          rec.vendor_name,
+          rec.vendor_company,
+          rec.mobile_number,
+          rec.email,
+          rec.gst_number,
+          rec.bill_reference,
+          rec.product_name,
+          rec.payment_reference,
+          rec.address,
+          rec.notes
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      if (filters.status !== 'All') {
+        if (filters.status === 'Overdue') {
+          if (!rec.is_overdue) return false;
+        } else if (rec.payment_status !== filters.status) {
+          return false;
+        }
+      }
+      if (filters.payment_mode !== 'All' && rec.payment_mode !== filters.payment_mode) {
+        return false;
+      }
+      if (filters.from_date && (!rec.transaction_date || rec.transaction_date < filters.from_date)) {
+        return false;
+      }
+      if (filters.to_date && (!rec.transaction_date || rec.transaction_date > filters.to_date)) {
+        return false;
+      }
+      return true;
+    });
+  }, [records, filters]);
+
+  const summary = useMemo(() => {
+    return filteredRecords.reduce(
+      (acc, rec) => {
+        acc.totalValue += Number(rec.product_price) || 0;
+        acc.totalPaid += Number(rec.advance_paid_amount) || 0;
+        acc.totalOutstanding += Number(rec.outstanding_balance) || 0;
+        if (rec.payment_status === 'Paid') acc.paidCount += 1;
+        else acc.unpaidCount += 1;
+        if (rec.is_overdue) acc.overdueCount += 1;
+        return acc;
+      },
+      { totalValue: 0, totalPaid: 0, totalOutstanding: 0, paidCount: 0, unpaidCount: 0, overdueCount: 0 }
+    );
+  }, [filteredRecords]);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -64,44 +216,58 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
       return;
     }
     if (!formData.address.trim()) {
-      showToast('Please enter Address', 'error');
+      showToast('Please enter Complete Vendor Address', 'error');
       return;
     }
     if (!formData.product_name.trim()) {
-      showToast('Please enter Product Name', 'error');
+      showToast('Please enter Product / Service Name', 'error');
       return;
     }
     if (formData.product_price === '' || Number(formData.product_price) < 0) {
-      showToast('Please enter a valid Product Price', 'error');
+      showToast('Please enter a valid Total Product Price', 'error');
       return;
     }
-    if (formData.advance_paid_amount === '' || Number(formData.advance_paid_amount) < 0) {
-      showToast('Please enter a valid Advance Paid Amount', 'error');
+    if (formData.advance_paid_amount !== '' && Number(formData.advance_paid_amount) < 0) {
+      showToast('Paid Amount cannot be negative', 'error');
       return;
     }
 
     try {
       setSaving(true);
+      const qty = Math.max(0.01, parseFloat(formData.quantity) || 1);
       const payload = {
         vendor_name: formData.vendor_name.trim(),
+        vendor_company: formData.vendor_company.trim(),
         mobile_number: formData.mobile_number.trim(),
+        email: formData.email.trim(),
+        gst_number: formData.gst_number.trim().toUpperCase(),
         address: formData.address.trim(),
+        bill_reference: formData.bill_reference.trim(),
         product_name: formData.product_name.trim(),
+        quantity: qty,
+        unit: formData.unit || 'Unit',
+        unit_price: parseFloat(formData.unit_price) || Math.round((productPriceVal / qty) * 100) / 100,
         product_price: productPriceVal,
-        advance_paid_amount: advancePaidVal,
-        outstanding_balance: outstandingBalanceVal
+        advance_paid_amount: editingHasMultiPayments ? undefined : advancePaidVal,
+        transaction_date: formData.transaction_date || getTodayISODate(),
+        payment_date: advancePaidVal > 0 ? (formData.payment_date || formData.transaction_date || getTodayISODate()) : '',
+        due_date: formData.due_date || '',
+        payment_mode: formData.payment_mode || 'Bank Transfer',
+        payment_reference: formData.payment_reference.trim(),
+        notes: formData.notes.trim()
       };
 
       if (editingId) {
         await vendorService.updateRecord(editingId, payload);
-        showToast('Vendor payment record updated.', 'success');
+        showToast('Vendor payment record updated successfully.', 'success');
       } else {
         await vendorService.createRecord(payload);
-        showToast('Vendor payment record saved.', 'success');
+        showToast('Vendor payment record saved successfully.', 'success');
       }
 
       setEditingId(null);
-      setFormData(EMPTY_FORM);
+      setEditingHasMultiPayments(false);
+      setFormData(createEmptyForm());
       await loadRecords();
     } catch (err) {
       showToast(err.message || 'Failed to save vendor payment record', 'error');
@@ -112,35 +278,93 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
 
   const handleEdit = (rec) => {
     setEditingId(rec.id);
+    const hasMulti = Array.isArray(rec.payment_history) && rec.payment_history.length > 1;
+    setEditingHasMultiPayments(hasMulti);
+    setShowForm(true);
     setFormData({
       vendor_name: rec.vendor_name || '',
+      vendor_company: rec.vendor_company || '',
       mobile_number: rec.mobile_number || '',
+      email: rec.email || '',
+      gst_number: rec.gst_number || '',
       address: rec.address || '',
+      bill_reference: rec.bill_reference || '',
       product_name: rec.product_name || '',
+      quantity: String(rec.quantity ?? 1),
+      unit: rec.unit || 'Unit',
+      unit_price: String(rec.unit_price ?? ''),
       product_price: String(rec.product_price ?? ''),
-      advance_paid_amount: String(rec.advance_paid_amount ?? '')
+      advance_paid_amount: String(rec.advance_paid_amount ?? 0),
+      transaction_date: rec.transaction_date || getTodayISODate(),
+      payment_date: rec.payment_date || '',
+      due_date: rec.due_date || '',
+      payment_mode: rec.payment_mode || 'Bank Transfer',
+      payment_reference: rec.payment_reference || '',
+      notes: rec.notes || ''
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleCancelEdit = () => {
     setEditingId(null);
-    setFormData(EMPTY_FORM);
+    setEditingHasMultiPayments(false);
+    setFormData(createEmptyForm());
   };
 
   const handleDelete = async (rec) => {
-    if (!window.confirm(`Delete payment record for "${rec.vendor_name}" (${rec.product_name})?`)) {
+    if (!window.confirm(`Delete payment record #VPR-${rec.id} for "${rec.vendor_name}" (${rec.product_name})?`)) {
       return;
     }
     try {
       await vendorService.deleteRecord(rec.id);
-      if (editingId === rec.id) {
-        handleCancelEdit();
-      }
-      showToast('Record deleted.', 'success');
+      if (editingId === rec.id) handleCancelEdit();
+      if (detailRecord?.id === rec.id) setDetailRecord(null);
+      showToast('Vendor record deleted.', 'success');
       await loadRecords();
     } catch (err) {
       showToast(err.message || 'Failed to delete record', 'error');
+    }
+  };
+
+  const handleOpenPayModal = (rec) => {
+    setPayModalRecord(rec);
+    setPayForm({
+      amount: rec.outstanding_balance > 0 ? String(rec.outstanding_balance) : '',
+      date: getTodayISODate(),
+      mode: rec.payment_mode || 'Bank Transfer',
+      reference: '',
+      notes: ''
+    });
+  };
+
+  const handleSubmitInstallment = async (e) => {
+    e.preventDefault();
+    if (!payModalRecord) return;
+    const amt = parseFloat(payForm.amount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      showToast('Please enter a valid payment amount greater than 0', 'error');
+      return;
+    }
+    if (!payForm.date) {
+      showToast('Please select a payment date', 'error');
+      return;
+    }
+    try {
+      setPaying(true);
+      await vendorService.addPayment(payModalRecord.id, {
+        amount: amt,
+        date: payForm.date,
+        mode: payForm.mode,
+        reference: payForm.reference.trim(),
+        notes: payForm.notes.trim() || 'Installment Payment'
+      });
+      showToast(`Recorded ${formatCurrency(amt)} payment for ${payModalRecord.vendor_name}.`, 'success');
+      setPayModalRecord(null);
+      await loadRecords();
+    } catch (err) {
+      showToast(err.message || 'Failed to record payment', 'error');
+    } finally {
+      setPaying(false);
     }
   };
 
@@ -152,157 +376,498 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
     }
   };
 
+  const clearFilters = () => {
+    setFilters({ search: '', status: 'All', payment_mode: 'All', from_date: '', to_date: '' });
+  };
+
+  const hasActiveFilters =
+    filters.search || filters.status !== 'All' || filters.payment_mode !== 'All' || filters.from_date || filters.to_date;
+
   return (
     <div className="page-container">
-      <div className="page-header">
-        <h1 className="page-title">Vendor Payment Record</h1>
-        <p className="page-subtitle">
-          Save vendor payment records and download cleanly formatted PDF documents
-        </p>
+      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px' }}>
+        <div>
+          <h1 className="page-title">Vendor & Payment Management</h1>
+          <p className="page-subtitle">
+            Track complete vendor profiles, transaction & due date timelines, installment history, and download detailed PDF records
+          </p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-outline"
+          onClick={() => setShowForm(prev => !prev)}
+        >
+          {showForm ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          {showForm ? 'Collapse Entry Form' : (editingId ? 'Show Edit Form' : 'New Vendor Transaction')}
+        </button>
       </div>
 
-      {/* Simple 7-Field Entry Form */}
-      <div className="card" style={{ marginBottom: '24px' }}>
-        <div className="card-header">
-          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>
-            {editingId ? 'Edit Vendor Payment Record' : 'New Vendor Payment Record'}
-          </h3>
+      {/* KPI Summary Strip */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '22px' }}>
+        <div className="card" style={{ padding: '14px 16px' }}>
+          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <FileText size={14} /> Matching Transactions
+          </div>
+          <div style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px' }}>
+            {filteredRecords.length}
+          </div>
+          <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+            {summary.paidCount} Settled · {summary.unpaidCount} Open
+            {summary.overdueCount > 0 && (
+              <span style={{ color: '#dc2626', fontWeight: 700 }}> · {summary.overdueCount} Overdue</span>
+            )}
+          </div>
         </div>
 
-        <form onSubmit={handleSave}>
-          <div className="card-body">
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">1. Vendor Name *</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="Enter vendor name"
-                  value={formData.vendor_name}
-                  onChange={(e) => setField('vendor_name', e.target.value)}
-                  required
-                />
+        <div className="card" style={{ padding: '14px 16px' }}>
+          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <Building2 size={14} /> Total Purchase Value
+          </div>
+          <div style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px' }}>
+            {formatCurrency(summary.totalValue)}
+          </div>
+          <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+            Gross vendor bill total
+          </div>
+        </div>
+
+        <div className="card" style={{ padding: '14px 16px' }}>
+          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <CheckCircle2 size={14} color="#059669" /> Total Amount Paid
+          </div>
+          <div style={{ fontSize: '22px', fontWeight: 800, color: '#059669', marginTop: '4px' }}>
+            {formatCurrency(summary.totalPaid)}
+          </div>
+          <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+            Advances & installments paid
+          </div>
+        </div>
+
+        <div className="card" style={{ padding: '14px 16px' }}>
+          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <AlertTriangle size={14} color={summary.totalOutstanding > 0 ? '#dc2626' : '#059669'} /> Outstanding Balance
+          </div>
+          <div style={{ fontSize: '22px', fontWeight: 800, color: summary.totalOutstanding > 0 ? '#dc2626' : '#059669', marginTop: '4px' }}>
+            {formatCurrency(summary.totalOutstanding)}
+          </div>
+          <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+            {summary.totalOutstanding > 0 ? 'Remaining payable amount' : 'All dues settled'}
+          </div>
+        </div>
+      </div>
+
+      {/* Organized Vendor & Transaction Entry Form */}
+      {showForm && (
+        <div className="card" style={{ marginBottom: '24px' }}>
+          <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>
+              {editingId ? `Edit Vendor Transaction (#VPR-${editingId})` : 'New Vendor Transaction & Payment Record'}
+            </h3>
+            <span
+              style={{
+                fontSize: '12px',
+                fontWeight: 700,
+                padding: '3px 10px',
+                borderRadius: '999px',
+                backgroundColor: formStatusPreview === 'Paid' ? '#ecfdf5' : formStatusPreview === 'Partial' ? '#eff6ff' : '#fffbeb',
+                color: formStatusPreview === 'Paid' ? '#047857' : formStatusPreview === 'Partial' ? '#1d4ed8' : '#b45309'
+              }}
+            >
+              Status: {formStatusPreview}
+            </span>
+          </div>
+
+          <form onSubmit={handleSave}>
+            <div className="card-body">
+              {/* Section 1: Vendor Profile */}
+              <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-secondary)', marginBottom: '10px' }}>
+                1. Vendor Details
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '14px', marginBottom: '14px' }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Vendor / Contact Name *</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="e.g., Ramesh Kumar"
+                    value={formData.vendor_name}
+                    onChange={(e) => setField('vendor_name', e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Company / Firm Name</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="e.g., Sri Balaji Traders"
+                    value={formData.vendor_company}
+                    onChange={(e) => setField('vendor_company', e.target.value)}
+                  />
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Mobile Number *</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="e.g., +91 98765 43210"
+                    value={formData.mobile_number}
+                    onChange={(e) => setField('mobile_number', e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Email Address</label>
+                  <input
+                    type="email"
+                    className="form-control"
+                    placeholder="vendor@example.com"
+                    value={formData.email}
+                    onChange={(e) => setField('email', e.target.value)}
+                  />
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Vendor GSTIN</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="e.g., 33ABCDE1234F1Z5"
+                    value={formData.gst_number}
+                    onChange={(e) => setField('gst_number', e.target.value)}
+                  />
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Vendor Bill / Invoice Ref #</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="e.g., INV-2026-089"
+                    value={formData.bill_reference}
+                    onChange={(e) => setField('bill_reference', e.target.value)}
+                  />
+                </div>
               </div>
 
-              <div className="form-group">
-                <label className="form-label">2. Mobile Number *</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="Enter mobile number"
-                  value={formData.mobile_number}
-                  onChange={(e) => setField('mobile_number', e.target.value)}
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">3. Address *</label>
+              <div className="form-group" style={{ marginBottom: '18px' }}>
+                <label className="form-label">Complete Vendor Address *</label>
                 <textarea
                   rows={2}
                   className="form-control"
-                  placeholder="Enter complete vendor address"
+                  placeholder="Enter complete vendor street, city, state, and PIN code"
                   value={formData.address}
                   onChange={(e) => setField('address', e.target.value)}
                   required
                 />
               </div>
 
-              <div className="form-group">
-                <label className="form-label">4. Product Name *</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="Enter product name"
-                  value={formData.product_name}
-                  onChange={(e) => setField('product_name', e.target.value)}
-                  required
-                />
-              </div>
-            </div>
+              <hr style={{ border: 'none', borderTop: '1px solid var(--border-color)', margin: '18px 0' }} />
 
-            <div className="invoice-grid-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">5. Product Price (₹) *</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  className="form-control"
-                  placeholder="0.00"
-                  value={formData.product_price}
-                  onChange={(e) => setField('product_price', e.target.value)}
-                  required
-                />
+              {/* Section 2: Product & Pricing */}
+              <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-secondary)', marginBottom: '10px' }}>
+                2. Product / Service & Pricing
               </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '2fr 0.7fr 0.8fr 1fr 1.1fr', gap: '14px', marginBottom: '18px' }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Product / Service Description *</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="Enter product or service supplied"
+                    value={formData.product_name}
+                    onChange={(e) => setField('product_name', e.target.value)}
+                    required
+                  />
+                </div>
 
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">6. Advance Paid Amount (₹) *</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  className="form-control"
-                  placeholder="0.00"
-                  value={formData.advance_paid_amount}
-                  onChange={(e) => setField('advance_paid_amount', e.target.value)}
-                  required
-                />
-              </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Quantity</label>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    className="form-control"
+                    value={formData.quantity}
+                    onChange={(e) => setField('quantity', e.target.value)}
+                  />
+                </div>
 
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">7. Outstanding Balance (₹)</label>
-                <div
-                  className="form-control"
-                  style={{
-                    backgroundColor: outstandingBalanceVal > 0 ? '#fef2f2' : '#ecfdf5',
-                    color: outstandingBalanceVal > 0 ? '#dc2626' : '#059669',
-                    fontWeight: 800,
-                    display: 'flex',
-                    alignItems: 'center'
-                  }}
-                >
-                  {formatCurrency(outstandingBalanceVal)}
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Unit</label>
+                  <select
+                    className="form-control"
+                    value={formData.unit}
+                    onChange={(e) => setField('unit', e.target.value)}
+                  >
+                    {UNIT_OPTIONS.map(u => <option key={u} value={u}>{u}</option>)}
+                  </select>
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Unit Price (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    className="form-control"
+                    placeholder="0.00"
+                    value={formData.unit_price}
+                    onChange={(e) => setField('unit_price', e.target.value)}
+                  />
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Total Product Price (₹) *</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    className="form-control"
+                    placeholder="0.00"
+                    value={formData.product_price}
+                    onChange={(e) => setField('product_price', e.target.value)}
+                    required
+                  />
                 </div>
               </div>
-            </div>
 
-            <div className="form-actions-row" style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
-              {editingId && (
-                <button type="button" className="btn btn-outline" onClick={handleCancelEdit} disabled={saving}>
-                  Cancel
+              <hr style={{ border: 'none', borderTop: '1px solid var(--border-color)', margin: '18px 0' }} />
+
+              {/* Section 3: Detailed Dates & Payment Information */}
+              <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-secondary)', marginBottom: '10px' }}>
+                3. Detailed Dates & Payment Information
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))', gap: '14px', marginBottom: '14px' }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Transaction / Order Date *</label>
+                  <input
+                    type="date"
+                    className="form-control"
+                    value={formData.transaction_date}
+                    onChange={(e) => setField('transaction_date', e.target.value)}
+                    required
+                  />
+                  <div style={{ fontSize: '11.5px', color: 'var(--color-primary)', fontWeight: 600, marginTop: '4px' }}>
+                    {formatDetailedDate(formData.transaction_date)}
+                  </div>
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Advance / Payment Date</label>
+                  <input
+                    type="date"
+                    className="form-control"
+                    value={formData.payment_date}
+                    onChange={(e) => setField('payment_date', e.target.value)}
+                  />
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                    {formData.payment_date ? formatDetailedDate(formData.payment_date) : 'No payment date selected'}
+                  </div>
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Payment Due Date</label>
+                  <input
+                    type="date"
+                    className="form-control"
+                    value={formData.due_date}
+                    onChange={(e) => setField('due_date', e.target.value)}
+                  />
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                    {formData.due_date ? formatDetailedDate(formData.due_date) : 'Optional credit due date'}
+                  </div>
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Payment Mode</label>
+                  <select
+                    className="form-control"
+                    value={formData.payment_mode}
+                    onChange={(e) => setField('payment_mode', e.target.value)}
+                  >
+                    {PAYMENT_MODES.map(m => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Payment Ref / UTR / Cheque #</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="UTR, Transaction ID, Cheque #"
+                    value={formData.payment_reference}
+                    onChange={(e) => setField('payment_reference', e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', marginBottom: '14px' }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">
+                    Advance / Paid Amount (₹) {editingHasMultiPayments && '(Managed via Installments)'}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    className="form-control"
+                    placeholder="0.00"
+                    value={formData.advance_paid_amount}
+                    onChange={(e) => setField('advance_paid_amount', e.target.value)}
+                    disabled={editingHasMultiPayments}
+                  />
+                  {editingHasMultiPayments && (
+                    <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '3px' }}>
+                      Use "+ Pay" on the table to add another installment.
+                    </div>
+                  )}
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Outstanding Balance (₹)</label>
+                  <div
+                    className="form-control"
+                    style={{
+                      backgroundColor: outstandingBalanceVal > 0 ? '#fef2f2' : '#ecfdf5',
+                      color: outstandingBalanceVal > 0 ? '#dc2626' : '#059669',
+                      fontWeight: 800,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between'
+                    }}
+                  >
+                    <span>{formatCurrency(outstandingBalanceVal)}</span>
+                    <span style={{ fontSize: '11.5px', fontWeight: 700 }}>{formStatusPreview}</span>
+                  </div>
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Notes / Payment Terms</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="Delivery schedule, credit terms, remarks..."
+                    value={formData.notes}
+                    onChange={(e) => setField('notes', e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="form-actions-row" style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px' }}>
+                {editingId && (
+                  <button type="button" className="btn btn-outline" onClick={handleCancelEdit} disabled={saving}>
+                    Cancel Edit
+                  </button>
+                )}
+                <button type="submit" className="btn btn-primary" disabled={saving}>
+                  {saving ? <Loader2 size={16} className="spin" /> : <Save size={16} />}
+                  {saving ? 'Saving...' : (editingId ? 'Update Vendor Record' : 'Save Vendor Record')}
                 </button>
-              )}
-              <button type="submit" className="btn btn-primary" disabled={saving}>
-                {saving ? <Loader2 size={16} className="spin" /> : <Save size={16} />}
-                {saving ? 'Saving...' : (editingId ? 'Update Record' : 'Save Record')}
-              </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Vendor Records Management Card */}
+      <div className="card">
+        <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>
+            Vendor Records & Payment Ledger ({filteredRecords.length}{filteredRecords.length !== records.length ? ` of ${records.length}` : ''})
+          </h3>
+          {hasActiveFilters && (
+            <button type="button" className="btn btn-outline btn-sm" onClick={clearFilters}>
+              <RotateCcw size={13} /> Clear Filters
+            </button>
+          )}
+        </div>
+
+        {/* Search, Status, Mode, and Date Range Filter Bar */}
+        <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border-color)', backgroundColor: '#f8fafc', display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr', gap: '10px', alignItems: 'end' }}>
+          <div>
+            <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+              Search Vendor / Product / Ref
+            </label>
+            <div style={{ position: 'relative' }}>
+              <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-secondary)' }} />
+              <input
+                type="text"
+                className="form-control"
+                style={{ paddingLeft: '32px' }}
+                placeholder="Name, company, mobile, GST, UTR..."
+                value={filters.search}
+                onChange={(e) => setFilters(prev => ({ ...prev, search: e.target.value }))}
+              />
             </div>
           </div>
-        </form>
-      </div>
 
-      {/* Saved Vendor Payment Records List */}
-      <div className="card">
-        <div className="card-header">
-          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>
-            Saved Vendor Payment Records ({records.length})
-          </h3>
+          <div>
+            <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+              Payment Status
+            </label>
+            <select
+              className="form-control"
+              value={filters.status}
+              onChange={(e) => setFilters(prev => ({ ...prev, status: e.target.value }))}
+            >
+              {STATUS_FILTERS.map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </div>
+
+          <div>
+            <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+              Payment Mode
+            </label>
+            <select
+              className="form-control"
+              value={filters.payment_mode}
+              onChange={(e) => setFilters(prev => ({ ...prev, payment_mode: e.target.value }))}
+            >
+              <option value="All">All Modes</option>
+              {PAYMENT_MODES.map(m => <option key={m} value={m}>{m}</option>)}
+            </select>
+          </div>
+
+          <div>
+            <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+              Txn From Date
+            </label>
+            <input
+              type="date"
+              className="form-control"
+              value={filters.from_date}
+              onChange={(e) => setFilters(prev => ({ ...prev, from_date: e.target.value }))}
+            />
+          </div>
+
+          <div>
+            <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+              Txn To Date
+            </label>
+            <input
+              type="date"
+              className="form-control"
+              value={filters.to_date}
+              onChange={(e) => setFilters(prev => ({ ...prev, to_date: e.target.value }))}
+            />
+          </div>
         </div>
 
         <div className="table-responsive">
           <table className="data-table">
             <thead>
               <tr>
-                <th>Vendor Name</th>
-                <th>Mobile Number</th>
-                <th>Address</th>
-                <th>Product Name</th>
-                <th style={{ textAlign: 'right' }}>Product Price</th>
-                <th style={{ textAlign: 'right' }}>Advance Paid</th>
-                <th style={{ textAlign: 'right' }}>Outstanding Balance</th>
+                <th>Vendor Details</th>
+                <th>Product & Qty</th>
+                <th>Detailed Date Timeline</th>
+                <th>Payment Info & Status</th>
+                <th style={{ textAlign: 'right' }}>Total Price</th>
+                <th style={{ textAlign: 'right' }}>Paid</th>
+                <th style={{ textAlign: 'right' }}>Balance</th>
                 <th style={{ textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
@@ -310,68 +875,462 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
               {loading ? (
                 <tr>
                   <td colSpan="8" style={{ textAlign: 'center', padding: '36px', color: 'var(--text-secondary)' }}>
-                    Loading saved records...
+                    Loading vendor payment records...
                   </td>
                 </tr>
-              ) : records.length === 0 ? (
+              ) : filteredRecords.length === 0 ? (
                 <tr>
                   <td colSpan="8" style={{ textAlign: 'center', padding: '44px 20px', color: 'var(--text-secondary)' }}>
                     <FileText size={36} style={{ opacity: 0.35, margin: '0 auto 10px' }} />
-                    <div style={{ fontWeight: 600, fontSize: '15px', color: 'var(--text-main)' }}>No saved vendor payment records yet</div>
-                    <div style={{ fontSize: '12.5px', marginTop: '4px' }}>Fill the form above and click Save Record to store a payment record and download its PDF.</div>
+                    <div style={{ fontWeight: 600, fontSize: '15px', color: 'var(--text-main)' }}>
+                      {records.length === 0 ? 'No vendor payment records yet' : 'No records match your filters'}
+                    </div>
+                    <div style={{ fontSize: '12.5px', marginTop: '4px' }}>
+                      {records.length === 0
+                        ? 'Fill the form above and click Save Vendor Record to create a detailed record.'
+                        : 'Try adjusting your search query, status filter, or date range.'}
+                    </div>
                   </td>
                 </tr>
               ) : (
-                records.map((rec) => (
-                  <tr key={rec.id}>
-                    <td style={{ fontWeight: 600, color: 'var(--text-main)' }}>{rec.vendor_name}</td>
-                    <td>{rec.mobile_number}</td>
-                    <td style={{ maxWidth: '220px', whiteSpace: 'normal', wordBreak: 'break-word', fontSize: '12.5px', color: 'var(--text-secondary)' }}>
-                      {rec.address}
-                    </td>
-                    <td style={{ fontWeight: 500 }}>{rec.product_name}</td>
-                    <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatCurrency(rec.product_price)}</td>
-                    <td style={{ textAlign: 'right', fontWeight: 700, color: '#059669' }}>{formatCurrency(rec.advance_paid_amount)}</td>
-                    <td style={{ textAlign: 'right', fontWeight: 800, color: rec.outstanding_balance > 0 ? '#dc2626' : '#059669' }}>
-                      {formatCurrency(rec.outstanding_balance)}
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '6px', alignItems: 'center' }}>
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          onClick={() => handleDownloadPdf(rec)}
-                          title="Download PDF"
+                filteredRecords.map((rec) => {
+                  const statusBadge = getStatusBadgeStyle(rec);
+                  const installmentCount = Array.isArray(rec.payment_history) ? rec.payment_history.length : 0;
+                  const dueText = getDueDateStatusText(rec);
+
+                  return (
+                    <tr key={rec.id}>
+                      <td style={{ minWidth: '185px' }}>
+                        <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>
+                          {rec.vendor_name}
+                          <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: 500, marginLeft: '6px' }}>
+                            #VPR-{rec.id}
+                          </span>
+                        </div>
+                        {rec.vendor_company && (
+                          <div style={{ fontSize: '12px', color: 'var(--color-primary)', fontWeight: 600 }}>
+                            {rec.vendor_company}
+                          </div>
+                        )}
+                        <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                          {rec.mobile_number}{rec.email ? ` · ${rec.email}` : ''}
+                        </div>
+                        {(rec.gst_number || rec.bill_reference) && (
+                          <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                            {rec.gst_number ? `GST: ${rec.gst_number}` : ''}
+                            {rec.gst_number && rec.bill_reference ? ' · ' : ''}
+                            {rec.bill_reference ? `Bill: ${rec.bill_reference}` : ''}
+                          </div>
+                        )}
+                        <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '2px', maxWidth: '210px', whiteSpace: 'normal' }}>
+                          {rec.address}
+                        </div>
+                      </td>
+
+                      <td style={{ minWidth: '150px' }}>
+                        <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>{rec.product_name}</div>
+                        <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                          Qty: <strong>{rec.quantity} {rec.unit}</strong> @ {formatCurrency(rec.unit_price)}
+                        </div>
+                      </td>
+
+                      <td style={{ minWidth: '195px', fontSize: '12px', lineHeight: 1.55 }}>
+                        <div>
+                          <span style={{ color: 'var(--text-secondary)' }}>Txn: </span>
+                          <strong style={{ color: 'var(--text-main)' }}>
+                            {formatDetailedDate(rec.transaction_date)}
+                          </strong>
+                        </div>
+                        <div>
+                          <span style={{ color: 'var(--text-secondary)' }}>Paid: </span>
+                          <span style={{ fontWeight: 600, color: rec.payment_date ? '#047857' : 'var(--text-secondary)' }}>
+                            {rec.payment_date ? formatDetailedDate(rec.payment_date) : 'No payment yet'}
+                          </span>
+                        </div>
+                        {rec.due_date && (
+                          <div>
+                            <span style={{ color: 'var(--text-secondary)' }}>Due: </span>
+                            <span style={{ fontWeight: 600, color: rec.is_overdue ? '#b91c1c' : 'var(--text-main)' }}>
+                              {formatDetailedDate(rec.due_date)}
+                            </span>
+                            {dueText && (
+                              <span style={{ fontSize: '11px', marginLeft: '5px', color: rec.is_overdue ? '#b91c1c' : 'var(--text-secondary)' }}>
+                                ({dueText})
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </td>
+
+                      <td style={{ minWidth: '150px' }}>
+                        <span
+                          style={{
+                            display: 'inline-block',
+                            padding: '2px 9px',
+                            fontSize: '11.5px',
+                            fontWeight: 700,
+                            borderRadius: '999px',
+                            backgroundColor: statusBadge.bg,
+                            color: statusBadge.color,
+                            border: `1px solid ${statusBadge.border}`
+                          }}
                         >
-                          <Download size={14} />
-                          Download PDF
-                        </button>
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          onClick={() => handleEdit(rec)}
-                          title="Edit"
-                        >
-                          <Edit size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          style={{ color: 'var(--color-danger)' }}
-                          onClick={() => handleDelete(rec)}
-                          title="Delete"
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                          {statusBadge.label}
+                        </span>
+                        <div style={{ fontSize: '12px', color: 'var(--text-main)', marginTop: '4px', fontWeight: 500 }}>
+                          {rec.payment_mode}
+                          {installmentCount > 0 && (
+                            <span style={{ fontSize: '11px', color: 'var(--text-secondary)', marginLeft: '5px' }}>
+                              ({installmentCount} {installmentCount === 1 ? 'entry' : 'entries'})
+                            </span>
+                          )}
+                        </div>
+                        {rec.payment_reference && (
+                          <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+                            Ref: {rec.payment_reference}
+                          </div>
+                        )}
+                      </td>
+
+                      <td style={{ textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                        {formatCurrency(rec.product_price)}
+                      </td>
+                      <td style={{ textAlign: 'right', fontWeight: 700, color: '#059669', whiteSpace: 'nowrap' }}>
+                        {formatCurrency(rec.advance_paid_amount)}
+                      </td>
+                      <td style={{ textAlign: 'right', fontWeight: 800, color: rec.outstanding_balance > 0 ? '#dc2626' : '#059669', whiteSpace: 'nowrap' }}>
+                        {formatCurrency(rec.outstanding_balance)}
+                      </td>
+
+                      <td style={{ textAlign: 'right' }}>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '5px', alignItems: 'center', flexWrap: 'nowrap' }}>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => setDetailRecord(rec)}
+                            title="View Full Transaction & Date Details"
+                          >
+                            <Eye size={15} />
+                          </button>
+                          {rec.outstanding_balance > 0 && (
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              style={{ color: '#047857', borderColor: '#a7f3d0', backgroundColor: '#ecfdf5', padding: '4px 8px' }}
+                              onClick={() => handleOpenPayModal(rec)}
+                              title="Record Installment Payment"
+                            >
+                              <PlusCircle size={13} /> Pay
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() => handleDownloadPdf(rec)}
+                            title="Download Detailed PDF"
+                          >
+                            <Download size={14} /> PDF
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => handleEdit(rec)}
+                            title="Edit Record"
+                          >
+                            <Edit size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            style={{ color: 'var(--color-danger)' }}
+                            onClick={() => handleDelete(rec)}
+                            title="Delete Record"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
       </div>
+
+      {/* Transaction Detail Inspection Modal */}
+      {detailRecord && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: '20px'
+          }}
+          onClick={() => setDetailRecord(null)}
+        >
+          <div
+            className="card"
+            style={{ width: '100%', maxWidth: '780px', maxHeight: '90vh', overflowY: 'auto', margin: 0 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800 }}>
+                  Vendor Transaction Details — #VPR-{detailRecord.id}
+                </h3>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                  Created {formatDateTime(detailRecord.created_at)} · Last Updated {formatDateTime(detailRecord.updated_at || detailRecord.created_at)}
+                </div>
+              </div>
+              <button type="button" className="icon-btn" onClick={() => setDetailRecord(null)}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+              {/* Vendor + Date Grid */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
+                <div style={{ padding: '14px', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px solid var(--border-color)' }}>
+                  <div style={{ fontSize: '11.5px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)', marginBottom: '8px' }}>
+                    Vendor Information
+                  </div>
+                  <div style={{ fontWeight: 700, fontSize: '15px' }}>{detailRecord.vendor_name}</div>
+                  {detailRecord.vendor_company && <div style={{ color: 'var(--color-primary)', fontWeight: 600, fontSize: '13px' }}>{detailRecord.vendor_company}</div>}
+                  <div style={{ fontSize: '13px', marginTop: '6px' }}>Mobile: <strong>{detailRecord.mobile_number}</strong></div>
+                  {detailRecord.email && <div style={{ fontSize: '13px' }}>Email: {detailRecord.email}</div>}
+                  {detailRecord.gst_number && <div style={{ fontSize: '13px' }}>GSTIN: <strong>{detailRecord.gst_number}</strong></div>}
+                  {detailRecord.bill_reference && <div style={{ fontSize: '13px' }}>Bill Ref: <strong>{detailRecord.bill_reference}</strong></div>}
+                  <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginTop: '6px' }}>{detailRecord.address}</div>
+                </div>
+
+                <div style={{ padding: '14px', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px solid var(--border-color)' }}>
+                  <div style={{ fontSize: '11.5px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Calendar size={13} /> Detailed Dates & Timeline
+                  </div>
+                  <div style={{ fontSize: '13px', lineHeight: 1.75 }}>
+                    <div><strong>Transaction Date:</strong> {formatDetailedDate(detailRecord.transaction_date)} <span style={{ color: 'var(--text-secondary)' }}>({detailRecord.transaction_date || '—'})</span></div>
+                    <div><strong>Latest Payment Date:</strong> {detailRecord.payment_date ? `${formatDetailedDate(detailRecord.payment_date)} (${detailRecord.payment_date})` : 'No payment recorded'}</div>
+                    <div>
+                      <strong>Payment Due Date:</strong>{' '}
+                      {detailRecord.due_date
+                        ? `${formatDetailedDate(detailRecord.due_date)} (${detailRecord.due_date})`
+                        : 'Not specified'}
+                    </div>
+                    <div>
+                      <strong>Due Status:</strong>{' '}
+                      <span style={{ fontWeight: 700, color: detailRecord.is_overdue ? '#b91c1c' : detailRecord.payment_status === 'Paid' ? '#047857' : 'var(--text-main)' }}>
+                        {getDueDateStatusText(detailRecord)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Financial Strip */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px' }}>
+                <div style={{ padding: '12px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>Product / Qty</div>
+                  <div style={{ fontWeight: 700, marginTop: '2px' }}>{detailRecord.product_name}</div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{detailRecord.quantity} {detailRecord.unit} @ {formatCurrency(detailRecord.unit_price)}</div>
+                </div>
+                <div style={{ padding: '12px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>Total Value</div>
+                  <div style={{ fontWeight: 800, fontSize: '17px', marginTop: '2px' }}>{formatCurrency(detailRecord.product_price)}</div>
+                </div>
+                <div style={{ padding: '12px', borderRadius: '8px', border: '1px solid #a7f3d0', backgroundColor: '#ecfdf5' }}>
+                  <div style={{ fontSize: '11.5px', color: '#047857' }}>Total Paid</div>
+                  <div style={{ fontWeight: 800, fontSize: '17px', color: '#047857', marginTop: '2px' }}>{formatCurrency(detailRecord.advance_paid_amount)}</div>
+                </div>
+                <div style={{ padding: '12px', borderRadius: '8px', border: `1px solid ${detailRecord.outstanding_balance > 0 ? '#fecaca' : '#a7f3d0'}`, backgroundColor: detailRecord.outstanding_balance > 0 ? '#fef2f2' : '#ecfdf5' }}>
+                  <div style={{ fontSize: '11.5px', color: detailRecord.outstanding_balance > 0 ? '#b91c1c' : '#047857' }}>Outstanding Balance</div>
+                  <div style={{ fontWeight: 800, fontSize: '17px', color: detailRecord.outstanding_balance > 0 ? '#b91c1c' : '#047857', marginTop: '2px' }}>{formatCurrency(detailRecord.outstanding_balance)}</div>
+                </div>
+              </div>
+
+              {/* Payment History Table */}
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                  <div style={{ fontSize: '13px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <CreditCard size={14} /> Payment Installment History ({detailRecord.payment_history?.length || 0})
+                  </div>
+                  {detailRecord.outstanding_balance > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => handleOpenPayModal(detailRecord)}
+                    >
+                      <PlusCircle size={14} /> Record Payment
+                    </button>
+                  )}
+                </div>
+
+                {(!detailRecord.payment_history || detailRecord.payment_history.length === 0) ? (
+                  <div style={{ padding: '16px', textAlign: 'center', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px dashed var(--border-color)', color: 'var(--text-secondary)', fontSize: '13px' }}>
+                    No payment installments recorded yet.
+                  </div>
+                ) : (
+                  <div className="table-responsive">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>#</th>
+                          <th>Payment Date</th>
+                          <th>Mode</th>
+                          <th>Reference / UTR</th>
+                          <th>Notes</th>
+                          <th style={{ textAlign: 'right' }}>Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {detailRecord.payment_history.map((item, idx) => (
+                          <tr key={item.id || idx}>
+                            <td>{idx + 1}</td>
+                            <td style={{ fontWeight: 600 }}>{formatDetailedDate(item.date)}</td>
+                            <td>{item.mode}</td>
+                            <td>{item.reference || '—'}</td>
+                            <td style={{ color: 'var(--text-secondary)' }}>{item.notes || '—'}</td>
+                            <td style={{ textAlign: 'right', fontWeight: 700, color: '#059669' }}>{formatCurrency(item.amount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {detailRecord.notes && (
+                <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#fffbeb', border: '1px solid #fde68a', fontSize: '13px' }}>
+                  <strong>Notes: </strong>{detailRecord.notes}
+                </div>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                <button type="button" className="btn btn-outline" onClick={() => setDetailRecord(null)}>
+                  Close
+                </button>
+                <button type="button" className="btn btn-primary" onClick={() => handleDownloadPdf(detailRecord)}>
+                  <Download size={15} /> Download Detailed PDF
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Record Installment Modal */}
+      {payModalRecord && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1100,
+            padding: '20px'
+          }}
+          onClick={() => setPayModalRecord(null)}
+        >
+          <div
+            className="card"
+            style={{ width: '100%', maxWidth: '460px', margin: 0 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>Record Vendor Payment</h3>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                  {payModalRecord.vendor_name} · Balance: {formatCurrency(payModalRecord.outstanding_balance)}
+                </div>
+              </div>
+              <button type="button" className="icon-btn" onClick={() => setPayModalRecord(null)}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitInstallment}>
+              <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Payment Amount (₹) *</label>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    className="form-control"
+                    value={payForm.amount}
+                    onChange={(e) => setPayForm(prev => ({ ...prev, amount: e.target.value }))}
+                    required
+                  />
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Payment Date *</label>
+                  <input
+                    type="date"
+                    className="form-control"
+                    value={payForm.date}
+                    onChange={(e) => setPayForm(prev => ({ ...prev, date: e.target.value }))}
+                    required
+                  />
+                  <div style={{ fontSize: '11.5px', color: 'var(--color-primary)', fontWeight: 600, marginTop: '3px' }}>
+                    {formatDetailedDate(payForm.date)}
+                  </div>
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Payment Mode</label>
+                  <select
+                    className="form-control"
+                    value={payForm.mode}
+                    onChange={(e) => setPayForm(prev => ({ ...prev, mode: e.target.value }))}
+                  >
+                    {PAYMENT_MODES.map(m => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">UTR / Reference / Cheque No.</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="Enter bank/UPI reference"
+                    value={payForm.reference}
+                    onChange={(e) => setPayForm(prev => ({ ...prev, reference: e.target.value }))}
+                  />
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Notes</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="e.g., 2nd installment / final settlement"
+                    value={payForm.notes}
+                    onChange={(e) => setPayForm(prev => ({ ...prev, notes: e.target.value }))}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '6px' }}>
+                  <button type="button" className="btn btn-outline" onClick={() => setPayModalRecord(null)} disabled={paying}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn btn-primary" disabled={paying}>
+                    {paying ? <Loader2 size={15} className="spin" /> : <Clock size={15} />}
+                    {paying ? 'Recording...' : 'Confirm Payment'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
