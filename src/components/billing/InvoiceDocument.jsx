@@ -9,6 +9,7 @@
 import React from 'react';
 import { formatCurrency } from '../../utils/formatters';
 import { normalizeAdditionalCharges } from '../../services/invoiceService';
+import { formatCustomerNameWithMr, resolveServiceSacCode } from '../../utils/billingCalc';
 
 export default function InvoiceDocument({ invoice, company, id = 'invoice-document-to-export' }) {
   if (!invoice) return null;
@@ -36,10 +37,18 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
       items = [];
     }
   }
-  const serviceItems = items.filter(it => it.item_type !== 'product');
+  const serviceItems = items
+    .filter(it => it.item_type !== 'product')
+    .map(it => ({
+      ...it,
+      sac_code: resolveServiceSacCode({ ...it, item_type: 'service' })
+    }));
   const productItems = items.filter(it => it.item_type === 'product');
   const hasServices = serviceItems.length > 0;
   const hasProducts = productItems.length > 0;
+  const uniqueServiceSacs = [...new Set(serviceItems.map(it => it.sac_code).filter(Boolean))];
+  const summaryServiceSac = uniqueServiceSacs.length > 0 ? uniqueServiceSacs.join(', ') : '9983 (IT Services)';
+  const formattedClientName = formatCustomerNameWithMr(invoice.client_name);
   const billingSectionTitle = hasServices && hasProducts
     ? 'Services & Products Billing'
     : (hasProducts ? 'Products Billing' : 'IT Services Billing');
@@ -399,7 +408,7 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                 Bill To / Client Details
               </div>
               <div style={{ fontSize: '15.5px', fontWeight: 800, color: '#0f172a' }}>
-                {invoice.client_name}
+                {formattedClientName}
               </div>
               {invoice.client_company && (
                 <div style={{ fontSize: L.fontSize, fontWeight: 700, color: '#1e293b', marginTop: '2px' }}>
@@ -449,7 +458,7 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                     ? <div><strong style={{ fontWeight: 800 }}>Category:</strong> IT Services & Products</div>
                     : hasProducts
                       ? <div><strong style={{ fontWeight: 800 }}>Category:</strong> Product Supply</div>
-                      : <div><strong style={{ fontWeight: 800 }}>SAC Code:</strong> 9983 (IT Services)</div>
+                      : <div><strong style={{ fontWeight: 800 }}>SAC Code:</strong> {summaryServiceSac}</div>
                 )}
                 {cleanedNotes && (
                   <div style={{ marginTop: '6px', fontStyle: 'italic', fontWeight: 700, color: '#1e293b', borderTop: '1px dashed #cbd5e1', paddingTop: '5px' }}>
@@ -521,8 +530,23 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                       {idx + 1}
                     </td>
                     <td style={{ padding: L.tdPad, verticalAlign: 'top' }}>
-                      <div style={{ fontWeight: 800, color: '#0f172a', fontSize: L.itemTitle }}>
-                        {item.service_title || item.product_name || item.title}
+                      <div style={{ fontWeight: 800, color: '#0f172a', fontSize: L.itemTitle, display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                        <span>{item.service_title || item.product_name || item.title}</span>
+                        {!isProduct && item.sac_code && (
+                          <span
+                            style={{
+                              fontSize: '10.5px',
+                              fontWeight: 800,
+                              backgroundColor: '#eff6ff',
+                              color: '#1e3a8a',
+                              border: '1px solid #bfdbfe',
+                              padding: '1px 6px',
+                              borderRadius: '3px'
+                            }}
+                          >
+                            SAC: {item.sac_code}
+                          </span>
+                        )}
                       </div>
                       {item.description && (
                         <div style={{ fontSize: L.itemDesc, fontWeight: 700, color: '#1e293b', marginTop: '2px', whiteSpace: 'pre-line' }}>

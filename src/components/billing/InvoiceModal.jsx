@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { invoiceService } from '../../services/invoiceService';
 import { formatCurrency } from '../../utils/formatters';
-import { round2, parseNum, computeReverseGrandTotal } from '../../utils/billingCalc';
+import { round2, parseNum, computeReverseGrandTotal, formatCustomerNameWithMr, resolveServiceSacCode } from '../../utils/billingCalc';
 
 function getIndianFinancialYear(dateInput) {
   const d = dateInput ? new Date(dateInput) : new Date();
@@ -565,6 +565,13 @@ export default function InvoiceModal({
       const item = { ...updated[index], [field]: value };
 
       if (section === 'service') {
+        // Auto-assign Website Development (998314) & Digital Marketing / Social Media (998313) SAC codes
+        if (field === 'service_title') {
+          const autoSac = resolveServiceSacCode({ ...item, item_type: 'service', sac_code: '' });
+          if (autoSac) {
+            item.sac_code = autoSac;
+          }
+        }
         // Service amount is strictly manual — changing QNT or Tenure must never alter entered amount
         if (field === 'rate') {
           const manual = Math.max(0, parseNum(value, 0));
@@ -737,6 +744,7 @@ export default function InvoiceModal({
               ...it,
               item_type: 'service',
               service_title: String(it.service_title).trim(),
+              sac_code: resolveServiceSacCode({ ...it, item_type: 'service' }),
               metric_type: metricType,
               qty: it.qty !== undefined && it.qty !== null ? String(it.qty).trim() : '',
               tenure: metricType === 'tenure' ? String(it.tenure || '').trim() : '',
@@ -788,7 +796,7 @@ export default function InvoiceModal({
         issue_date: issueDate,
         due_date: null,
         status,
-        client_name: clientName,
+        client_name: formatCustomerNameWithMr(clientName),
         client_company: clientCompany,
         client_phone: clientPhone,
         client_email: clientEmail,
