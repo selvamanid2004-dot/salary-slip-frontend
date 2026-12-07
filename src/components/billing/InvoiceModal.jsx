@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { invoiceService } from '../../services/invoiceService';
 import { formatCurrency } from '../../utils/formatters';
+import { round2, parseNum, computeReverseGrandTotal } from '../../utils/billingCalc';
 
 function getIndianFinancialYear(dateInput) {
   const d = dateInput ? new Date(dateInput) : new Date();
@@ -106,6 +107,9 @@ export default function InvoiceModal({
   });
   const [additionalChargesList, setAdditionalChargesList] = useState(() => [createBlankAdditionalCharge()]);
   const [roundOff, setRoundOff] = useState('');
+  const [lockGrandTotal, setLockGrandTotal] = useState(false);
+  const [targetGrandTotal, setTargetGrandTotal] = useState('');
+  const [isGrandTotalFocused, setIsGrandTotalFocused] = useState(false);
 
   // Bank, Terms & Notes
   const [bankName, setBankName] = useState('');
@@ -305,6 +309,8 @@ export default function InvoiceModal({
 
       const parsedEditRoundOff = parseFloat(editingInvoice.round_off);
       setRoundOff(!Number.isNaN(parsedEditRoundOff) && parsedEditRoundOff !== 0 ? String(parsedEditRoundOff) : '');
+      setLockGrandTotal(false);
+      setTargetGrandTotal('');
 
       setBankName(editingInvoice.bank_name || company?.bank_name || '');
       setBankAccount(editingInvoice.bank_account_no || company?.bank_account_no || '');
@@ -343,6 +349,8 @@ export default function InvoiceModal({
       setDiscountValue(0);
       setAdditionalChargesList([createBlankAdditionalCharge()]);
       setRoundOff('');
+      setLockGrandTotal(false);
+      setTargetGrandTotal('');
 
       // Company defaults
       setBankName(company?.bank_name || '');
@@ -403,18 +411,126 @@ export default function InvoiceModal({
     }
   };
 
-  // Real-time calculation helpers (services use manual amount directly; products use qty * rate)
-  const round2 = (num) => Math.round((Number(num) || 0) * 100) / 100;
-  const parseNum = (val, fallback = 0) => {
-    if (typeof val === 'number') return Number.isFinite(val) ? val : fallback;
-    const cleaned = String(val ?? '').replace(/,/g, '').trim();
-    if (!cleaned) return fallback;
-    const parsed = parseFloat(cleaned);
-    return Number.isNaN(parsed) ? fallback : parsed;
+  // Syncs line items and roundOff when Target Grand Total mode is active
+  const applyTargetGrandTotalSync = (goalRaw, overrides = {}) => {
+    const cleaned = String(goalRaw ?? '').replace(/,/g, '').trim();
+    if (cleaned === '') return;
+    const goalNum = parseNum(cleaned, NaN);
+    if (Number.isNaN(goalNum) || goalNum < 0) return;
+
+    const nextChargesList = overrides.additionalChargesList ?? additionalChargesList;
+    const extraTotal = round2(
+      nextChargesList.reduce((s, ch) => s + Math.max(0, parseNum(ch?.amount, 0)), 0)
+    );
+
+    const res = computeReverseGrandTotal({
+      targetGrandTotal: goalNum,
+      billType: overrides.billType ?? billType,
+      taxType: overrides.taxType ?? taxType,
+      cgstRate: overrides.cgstRate ?? cgstRate,
+      sgstRate: overrides.sgstRate ?? sgstRate,
+      igstRate: overrides.igstRate ?? igstRate,
+      discountType: overrides.discountType ?? discountType,
+      discountValue: overrides.discountValue ?? discountValue,
+      additionalChargesTotal: extraTotal,
+      serviceItems,
+      productItems
+    });
+
+    setServiceItems(res.serviceItems);
+    setProductItems(res.productItems);
+    setRoundOff(res.roundOff);
   };
-  const allLineItems = [...serviceItems, ...productItems];
+
+  const handleGrandTotalInputChange = (val) => {
+    setTargetGrandTotal(val);
+    if (String(val).trim() === '') {
+      setLockGrandTotal(false);
+      return;
+    }
+    const parsed = parseNum(val, NaN);
+    if (!Number.isNaN(parsed) && parsed >= 0) {
+      setLockGrandTotal(true);
+      applyTargetGrandTotalSync(val);
+    }
+  };
+
+  const handleBillTypeChange = (nextBillType) => {
+    setBillType(nextBillType);
+    if (lockGrandTotal && targetGrandTotal !== '') {
+      applyTargetGrandTotalSync(targetGrandTotal, { billType: nextBillType });
+    }
+  };
+
+  const handleTaxTypeChange = (nextTaxType) => {
+    setTaxType(nextTaxType);
+    if (nextTaxType === 'igst' && (!igstRate || parseNum(igstRate, 0) === 0)) {
+      const combined = round2(parseNum(cgstRate, 0) + parseNum(sgstRate, 0));
+      if (combined > 0) {
+        setIgstRate(String(combined));
+        if (lockGrandTotal && targetGrandTotal !== '') {
+          applyTargetGrandTotalSync(targetGrandTotal, { taxType: nextTaxType, igstRate: String(combined) });
+        }
+        return;
+      }
+    } else if (nextTaxType === 'cgst_sgst' && parseNum(cgstRate, 0) === 0 && parseNum(sgstRate, 0) === 0) {
+      const total = parseNum(igstRate, 0);
+      if (total > 0) {
+        const half = String(round2(total / 2));
+        setCgstRate(half);
+        setSgstRate(half);
+        if (lockGrandTotal && targetGrandTotal !== '') {
+          applyTargetGrandTotalSync(targetGrandTotal, { taxType: nextTaxType, cgstRate: half, sgstRate: half });
+        }
+        return;
+      }
+    }
+    if (lockGrandTotal && targetGrandTotal !== '') {
+      applyTargetGrandTotalSync(targetGrandTotal, { taxType: nextTaxType });
+    }
+  };
+
+  const handleTotalGstRateSelect = (totalGstVal) => {
+    const cleanNum = Math.max(0, round2(parseNum(totalGstVal, 0)));
+    if (taxType === 'igst') {
+      const nextIgst = String(cleanNum);
+      setIgstRate(nextIgst);
+      if (lockGrandTotal && targetGrandTotal !== '') {
+        applyTargetGrandTotalSync(targetGrandTotal, { igstRate: nextIgst });
+      }
+    } else {
+      const half = String(round2(cleanNum / 2));
+      setCgstRate(half);
+      setSgstRate(half);
+      if (lockGrandTotal && targetGrandTotal !== '') {
+        applyTargetGrandTotalSync(targetGrandTotal, { cgstRate: half, sgstRate: half });
+      }
+    }
+  };
+
+  const handleIndividualTaxRateChange = (which, val) => {
+    if (which === 'cgst') setCgstRate(val);
+    else if (which === 'sgst') setSgstRate(val);
+    else setIgstRate(val);
+
+    if (lockGrandTotal && targetGrandTotal !== '') {
+      const overrides =
+        which === 'cgst'
+          ? { cgstRate: val }
+          : which === 'sgst'
+            ? { sgstRate: val }
+            : { igstRate: val };
+      applyTargetGrandTotalSync(targetGrandTotal, overrides);
+    }
+  };
 
   const handleItemChange = (section, index, field, value) => {
+    if (field === 'rate' || (section === 'product' && field === 'qty')) {
+      if (lockGrandTotal) {
+        setLockGrandTotal(false);
+        setTargetGrandTotal('');
+      }
+    }
     updateSectionItems(section, prev => {
       const updated = [...prev];
       const item = { ...updated[index], [field]: value };
@@ -478,7 +594,11 @@ export default function InvoiceModal({
 
   // Additional Charges handlers
   const handleAdditionalChargeChange = (index, field, value) => {
-    setAdditionalChargesList(prev => prev.map((ch, i) => (i === index ? { ...ch, [field]: value } : ch)));
+    const nextList = additionalChargesList.map((ch, i) => (i === index ? { ...ch, [field]: value } : ch));
+    setAdditionalChargesList(nextList);
+    if (field === 'amount' && lockGrandTotal && targetGrandTotal !== '') {
+      applyTargetGrandTotalSync(targetGrandTotal, { additionalChargesList: nextList });
+    }
   };
 
   const addAdditionalChargeRow = () => {
@@ -486,11 +606,16 @@ export default function InvoiceModal({
   };
 
   const removeAdditionalChargeRow = (index) => {
-    setAdditionalChargesList(prev => {
-      if (prev.length <= 1) return [createBlankAdditionalCharge()];
-      return prev.filter((_, i) => i !== index);
-    });
+    const nextList = additionalChargesList.length <= 1
+      ? [createBlankAdditionalCharge()]
+      : additionalChargesList.filter((_, i) => i !== index);
+    setAdditionalChargesList(nextList);
+    if (lockGrandTotal && targetGrandTotal !== '') {
+      applyTargetGrandTotalSync(targetGrandTotal, { additionalChargesList: nextList });
+    }
   };
+
+  const allLineItems = [...serviceItems, ...productItems];
 
   // Financial calculations
   const subtotal = round2(
@@ -652,6 +777,8 @@ export default function InvoiceModal({
         additional_charges: additionalChargesTotal,
         additional_charges_details: validAdditionalCharges,
         round_off: effectiveRoundOff,
+        lock_grand_total: lockGrandTotal,
+        target_grand_total: lockGrandTotal ? parseNum(targetGrandTotal, grandTotal) : undefined,
         subtotal,
         cgst_amount: cgst,
         sgst_amount: sgst,
@@ -768,7 +895,7 @@ export default function InvoiceModal({
                       backgroundColor: billType === 'gst' ? '#1e40af' : '',
                       borderColor: billType === 'gst' ? '#1e40af' : ''
                     }}
-                    onClick={() => setBillType('gst')}
+                    onClick={() => handleBillTypeChange('gst')}
                   >
                     <CheckCircle size={14} />
                     1. GST Invoice
@@ -781,7 +908,7 @@ export default function InvoiceModal({
                       backgroundColor: billType === 'non_gst' ? '#047857' : '',
                       borderColor: billType === 'non_gst' ? '#047857' : ''
                     }}
-                    onClick={() => setBillType('non_gst')}
+                    onClick={() => handleBillTypeChange('non_gst')}
                   >
                     <CheckCircle size={14} />
                     2. Non-GST Invoice
@@ -1327,14 +1454,46 @@ export default function InvoiceModal({
                 {billType === 'gst' ? (
                   <div style={{ marginBottom: '16px', padding: '12px', backgroundColor: '#eff6ff', borderRadius: '6px', border: '1px solid #bfdbfe' }}>
                     <div style={{ fontSize: '12px', fontWeight: 700, color: '#1e40af', marginBottom: '8px' }}>
-                      GST Tax Settings (Editable Percentages)
+                      GST Tax Settings (Select Slab or Enter Percentages)
                     </div>
+
+                    {/* Quick GST Slab Selector (auto-splits CGST & SGST or sets IGST) */}
+                    <div style={{ marginBottom: '10px' }}>
+                      <label className="form-label" style={{ fontSize: '11px', marginBottom: '4px' }}>
+                        GST Rate (%) {effectiveGstRate > 0 ? `— Active: ${effectiveGstRate}%` : ''}
+                      </label>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        {[0, 5, 12, 18, 28].map((slab) => {
+                          const isSelected = Math.abs(effectiveGstRate - slab) < 0.01;
+                          return (
+                            <button
+                              key={slab}
+                              type="button"
+                              onClick={() => handleTotalGstRateSelect(slab)}
+                              style={{
+                                padding: '4px 10px',
+                                fontSize: '11.5px',
+                                fontWeight: 700,
+                                borderRadius: '5px',
+                                cursor: 'pointer',
+                                border: `1px solid ${isSelected ? '#1e40af' : '#bfdbfe'}`,
+                                backgroundColor: isSelected ? '#1e40af' : '#ffffff',
+                                color: isSelected ? '#ffffff' : '#1e40af'
+                              }}
+                            >
+                              {slab}%
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
                     <div style={{ marginBottom: '10px' }}>
                       <label className="form-label" style={{ fontSize: '11px' }}>Tax Type</label>
                       <select
                         className="form-control form-control-sm"
                         value={taxType}
-                        onChange={(e) => setTaxType(e.target.value)}
+                        onChange={(e) => handleTaxTypeChange(e.target.value)}
                       >
                         <option value="cgst_sgst">Intra-State (CGST + SGST)</option>
                         <option value="igst">Inter-State (IGST)</option>
@@ -1352,7 +1511,7 @@ export default function InvoiceModal({
                           placeholder="0"
                           className="form-control form-control-sm"
                           value={igstRate}
-                          onChange={(e) => setIgstRate(e.target.value)}
+                          onChange={(e) => handleIndividualTaxRateChange('igst', e.target.value)}
                         />
                       </div>
                     ) : (
@@ -1367,7 +1526,7 @@ export default function InvoiceModal({
                             placeholder="0"
                             className="form-control form-control-sm"
                             value={cgstRate}
-                            onChange={(e) => setCgstRate(e.target.value)}
+                            onChange={(e) => handleIndividualTaxRateChange('cgst', e.target.value)}
                           />
                         </div>
                         <div>
@@ -1380,7 +1539,7 @@ export default function InvoiceModal({
                             placeholder="0"
                             className="form-control form-control-sm"
                             value={sgstRate}
-                            onChange={(e) => setSgstRate(e.target.value)}
+                            onChange={(e) => handleIndividualTaxRateChange('sgst', e.target.value)}
                           />
                         </div>
                       </div>
@@ -1404,7 +1563,13 @@ export default function InvoiceModal({
                     <select
                       className="form-control form-control-sm"
                       value={discountType}
-                      onChange={(e) => setDiscountType(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setDiscountType(val);
+                        if (lockGrandTotal && targetGrandTotal !== '') {
+                          applyTargetGrandTotalSync(targetGrandTotal, { discountType: val });
+                        }
+                      }}
                     >
                       <option value="flat">Flat Amount (₹)</option>
                       <option value="percent">Percentage (%)</option>
@@ -1417,7 +1582,13 @@ export default function InvoiceModal({
                       min="0"
                       className="form-control form-control-sm"
                       value={discountValue}
-                      onChange={(e) => setDiscountValue(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setDiscountValue(val);
+                        if (lockGrandTotal && targetGrandTotal !== '') {
+                          applyTargetGrandTotalSync(targetGrandTotal, { discountValue: val });
+                        }
+                      }}
                     />
                   </div>
                 </div>
@@ -1504,7 +1675,13 @@ export default function InvoiceModal({
                     placeholder="0.00"
                     className="form-control form-control-sm"
                     value={roundOff}
-                    onChange={(e) => setRoundOff(e.target.value)}
+                    onChange={(e) => {
+                      if (lockGrandTotal) {
+                        setLockGrandTotal(false);
+                        setTargetGrandTotal('');
+                      }
+                      setRoundOff(e.target.value);
+                    }}
                   />
                 </div>
               </div>
@@ -1601,14 +1778,82 @@ export default function InvoiceModal({
                     color: '#ffffff',
                     padding: '12px 14px',
                     borderRadius: '6px',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
                     marginTop: '10px'
                   }}
                 >
-                  <span style={{ fontSize: '14px', fontWeight: 800 }}>Grand Total:</span>
-                  <span style={{ fontSize: '17px', fontWeight: 800 }}>{formatCurrency(grandTotal)}</span>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+                    <div>
+                      <div style={{ fontSize: '14px', fontWeight: 800 }}>Grand Total (Editable):</div>
+                      <div style={{ fontSize: '10.5px', color: '#94a3b8', marginTop: '2px' }}>
+                        {lockGrandTotal
+                          ? 'Target amount locked — Subtotal & GST auto-adjusted'
+                          : 'Type final amount to auto-adjust price & GST'}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', backgroundColor: '#1e293b', border: `1px solid ${lockGrandTotal ? '#60a5fa' : '#334155'}`, borderRadius: '6px', padding: '4px 10px' }}>
+                      <span style={{ fontSize: '16px', fontWeight: 800, color: '#93c5fd' }}>₹</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        aria-label="Grand Total"
+                        value={isGrandTotalFocused ? (lockGrandTotal ? targetGrandTotal : String(grandTotal)) : (lockGrandTotal ? targetGrandTotal : String(grandTotal))}
+                        onFocus={(e) => {
+                          setIsGrandTotalFocused(true);
+                          if (!lockGrandTotal) {
+                            setTargetGrandTotal(grandTotal > 0 ? String(grandTotal) : '');
+                          }
+                          e.target.select();
+                        }}
+                        onBlur={() => {
+                          setIsGrandTotalFocused(false);
+                          if (lockGrandTotal && targetGrandTotal !== '') {
+                            const num = parseNum(targetGrandTotal, NaN);
+                            if (!Number.isNaN(num)) {
+                              setTargetGrandTotal(String(round2(Math.max(0, num))));
+                            }
+                          }
+                        }}
+                        onChange={(e) => handleGrandTotalInputChange(e.target.value)}
+                        style={{
+                          width: '130px',
+                          background: 'transparent',
+                          border: 'none',
+                          outline: 'none',
+                          color: '#ffffff',
+                          fontSize: '17px',
+                          fontWeight: 800,
+                          textAlign: 'right'
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {lockGrandTotal && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '8px', paddingTop: '6px', borderTop: '1px solid #334155', fontSize: '11px' }}>
+                      <span style={{ color: '#93c5fd' }}>
+                        Verified Total: <strong>{formatCurrency(grandTotal)}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLockGrandTotal(false);
+                          setTargetGrandTotal('');
+                        }}
+                        style={{
+                          background: 'transparent',
+                          border: '1px solid #475569',
+                          color: '#e2e8f0',
+                          borderRadius: '4px',
+                          padding: '2px 8px',
+                          fontSize: '10.5px',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Unlock Target Mode
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

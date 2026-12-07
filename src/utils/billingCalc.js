@@ -1,0 +1,238 @@
+/**
+ * @file billingCalc.js
+ * @description Bidirectional financial calculation utility for Invoice and Quotation modules.
+ * Supports reverse-calculating taxable subtotal, line item prices, CGST/SGST/IGST, and exact
+ * round-off whenever the user manually enters a target Grand Total or updates GST rates.
+ */
+
+export const round2 = (num) => Math.round((Number(num) || 0) * 100) / 100;
+
+export const parseNum = (val, fallback = 0) => {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : fallback;
+  const cleaned = String(val ?? '').replace(/,/g, '').trim();
+  if (!cleaned) return fallback;
+  const parsed = parseFloat(cleaned);
+  return Number.isNaN(parsed) ? fallback : parsed;
+};
+
+export function computeTaxFromTaxable({ taxableAmount, billType, taxType, cgstRate, sgstRate, igstRate }) {
+  if (billType !== 'gst' || taxableAmount <= 0) {
+    return { cgst: 0, sgst: 0, igst: 0, totalTax: 0 };
+  }
+  if (taxType === 'igst') {
+    const igst = round2((taxableAmount * Math.max(0, igstRate)) / 100);
+    return { cgst: 0, sgst: 0, igst, totalTax: igst };
+  }
+  const cgst = round2((taxableAmount * Math.max(0, cgstRate)) / 100);
+  const sgst = round2((taxableAmount * Math.max(0, sgstRate)) / 100);
+  return { cgst, sgst, igst: 0, totalTax: round2(cgst + sgst) };
+}
+
+/**
+ * Given a desired Grand Total, inversely solves for taxable subtotal, adjusts service/product
+ * item prices proportionally, calculates CGST/SGST/IGST, and guarantees final Grand Total equals target.
+ */
+export function computeReverseGrandTotal({
+  targetGrandTotal,
+  billType,
+  taxType,
+  cgstRate,
+  sgstRate,
+  igstRate,
+  discountType,
+  discountValue,
+  additionalChargesTotal,
+  serviceItems,
+  productItems
+}) {
+  const goal = round2(Math.max(0, parseNum(targetGrandTotal, 0)));
+  const extraCharges = round2(Math.max(0, parseNum(additionalChargesTotal, 0)));
+  const netNeeded = round2(Math.max(0, goal - extraCharges));
+
+  const rC = billType === 'gst' && taxType !== 'igst' ? Math.max(0, parseNum(cgstRate, 0)) : 0;
+  const rS = billType === 'gst' && taxType !== 'igst' ? Math.max(0, parseNum(sgstRate, 0)) : 0;
+  const rI = billType === 'gst' && taxType === 'igst' ? Math.max(0, parseNum(igstRate, 0)) : 0;
+  const totalPct = round2(rC + rS + rI);
+
+  const idealTaxable = totalPct > 0 ? netNeeded / (1 + totalPct / 100) : netNeeded;
+  const baseTaxable = round2(idealTaxable);
+  let bestTaxable = Math.max(0, baseTaxable);
+  let smallestGap = Infinity;
+
+  for (let delta = -0.05; delta <= 0.0501; delta += 0.01) {
+    const cand = round2(Math.max(0, baseTaxable + delta));
+    const tx = computeTaxFromTaxable({
+      taxableAmount: cand,
+      billType,
+      taxType,
+      cgstRate: rC,
+      sgstRate: rS,
+      igstRate: rI
+    });
+    const gap = Math.abs(round2(cand + tx.totalTax) - netNeeded);
+    if (
+      gap < smallestGap - 1e-6 ||
+      (Math.abs(gap - smallestGap) <= 1e-6 && Math.abs(cand - idealTaxable) < Math.abs(bestTaxable - idealTaxable))
+    ) {
+      smallestGap = gap;
+      bestTaxable = cand;
+    }
+  }
+
+  // Invert discount to find required item subtotal
+  const discVal = Math.max(0, parseNum(discountValue, 0));
+  let targetSubtotal = bestTaxable;
+  if (bestTaxable > 0) {
+    if (discountType === 'percent' && discVal > 0 && discVal < 100) {
+      const idealSub = round2(bestTaxable / (1 - discVal / 100));
+      let matched = idealSub;
+      for (let d = -0.03; d <= 0.0301; d += 0.01) {
+        const candSub = round2(Math.max(0, idealSub + d));
+        const disc = round2((candSub * discVal) / 100);
+        if (round2(candSub - disc) === bestTaxable) {
+          matched = candSub;
+          break;
+        }
+      }
+      targetSubtotal = matched;
+    } else if (discountType === 'flat' && discVal > 0) {
+      targetSubtotal = round2(bestTaxable + discVal);
+    }
+  }
+
+  const nextServices = (serviceItems || []).map(it => ({ ...it }));
+  const nextProducts = (productItems || []).map(it => ({ ...it }));
+
+  const itemAmount = (it, type) => {
+    const r = Math.max(0, parseNum(it.rate, 0));
+    if (type === 'product') {
+      const q = (it.qty !== undefined && it.qty !== null && String(it.qty).trim() !== '') ? Math.max(0, parseNum(it.qty, 0)) : 1;
+      return round2(q * r);
+    }
+    return round2(r);
+  };
+
+  if (nextServices.length === 0 && nextProducts.length === 0) {
+    nextServices.push({
+      id: Date.now() + Math.random(),
+      item_type: 'service',
+      service_title: 'IT Services',
+      is_custom: false,
+      description: '',
+      sac_code: '',
+      unit: 'Project',
+      metric_type: 'qnt',
+      qty: '',
+      tenure: '',
+      rate: targetSubtotal,
+      amount: targetSubtotal
+    });
+  } else {
+    const tagged = [
+      ...nextServices.map((it, idx) => ({ section: 'service', idx, item: it, amt: itemAmount(it, 'service') })),
+      ...nextProducts.map((it, idx) => ({ section: 'product', idx, item: it, amt: itemAmount(it, 'product') }))
+    ];
+
+    const currentSum = round2(tagged.reduce((s, x) => s + x.amt, 0));
+
+    if (currentSum > 0) {
+      const ratio = targetSubtotal / currentSum;
+      tagged.forEach((entry) => {
+        if (entry.amt <= 0) return;
+        const scaled = round2(entry.amt * ratio);
+        if (entry.section === 'service') {
+          nextServices[entry.idx] = { ...entry.item, rate: scaled, amount: scaled };
+        } else {
+          const qty = (entry.item.qty !== undefined && entry.item.qty !== null && String(entry.item.qty).trim() !== '')
+            ? Math.max(0.01, parseNum(entry.item.qty, 1))
+            : 1;
+          const newRate = round2(scaled / qty);
+          nextProducts[entry.idx] = { ...entry.item, qty, rate: newRate, amount: round2(qty * newRate) };
+        }
+      });
+    } else {
+      // Pick first named item, or fallback to first row
+      const targetEntry = tagged.find(x => x.item.service_title && String(x.item.service_title).trim() !== '') || tagged[0];
+      if (targetEntry.section === 'service') {
+        nextServices[targetEntry.idx] = { ...targetEntry.item, rate: targetSubtotal, amount: targetSubtotal };
+      } else {
+        const qty = (targetEntry.item.qty !== undefined && targetEntry.item.qty !== null && String(targetEntry.item.qty).trim() !== '')
+          ? Math.max(0.01, parseNum(targetEntry.item.qty, 1))
+          : 1;
+        const newRate = round2(targetSubtotal / qty);
+        nextProducts[targetEntry.idx] = { ...targetEntry.item, qty, rate: newRate, amount: round2(qty * newRate) };
+      }
+    }
+
+    // Absorb 1-2 cent multi-item scaling remainder on the last active service or qty=1 product
+    const actualSubAfterScale = round2(
+      nextServices.reduce((s, it) => s + itemAmount(it, 'service'), 0) +
+      nextProducts.reduce((s, it) => s + itemAmount(it, 'product'), 0)
+    );
+    const subDiff = round2(targetSubtotal - actualSubAfterScale);
+    if (subDiff !== 0) {
+      let absorbed = false;
+      for (let i = nextServices.length - 1; i >= 0; i -= 1) {
+        const amt = itemAmount(nextServices[i], 'service');
+        if (amt > 0 || (nextServices[i].service_title && String(nextServices[i].service_title).trim())) {
+          const adjusted = round2(amt + subDiff);
+          if (adjusted >= 0) {
+            nextServices[i] = { ...nextServices[i], rate: adjusted, amount: adjusted };
+            absorbed = true;
+            break;
+          }
+        }
+      }
+      if (!absorbed) {
+        for (let i = nextProducts.length - 1; i >= 0; i -= 1) {
+          const q = (nextProducts[i].qty !== undefined && nextProducts[i].qty !== null && String(nextProducts[i].qty).trim() !== '')
+            ? parseNum(nextProducts[i].qty, 1)
+            : 1;
+          const amt = itemAmount(nextProducts[i], 'product');
+          if (q === 1 && (amt > 0 || (nextProducts[i].service_title && String(nextProducts[i].service_title).trim()))) {
+            const adjusted = round2(amt + subDiff);
+            if (adjusted >= 0) {
+              nextProducts[i] = { ...nextProducts[i], rate: adjusted, amount: adjusted };
+              break;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Forward verification pass to compute exact round-off needed (usually 0)
+  const finalSub = round2(
+    nextServices.reduce((s, it) => s + itemAmount(it, 'service'), 0) +
+    nextProducts.reduce((s, it) => s + itemAmount(it, 'product'), 0)
+  );
+  let finalDiscount = 0;
+  if (finalSub > 0) {
+    if (discountType === 'percent') {
+      finalDiscount = Math.min(finalSub, round2((finalSub * discVal) / 100));
+    } else {
+      finalDiscount = Math.min(finalSub, round2(discVal));
+    }
+  }
+  const finalTaxable = round2(Math.max(0, finalSub - finalDiscount));
+  const finalTax = computeTaxFromTaxable({
+    taxableAmount: finalTaxable,
+    billType,
+    taxType,
+    cgstRate: rC,
+    sgstRate: rS,
+    igstRate: rI
+  });
+
+  const exactRoundOff = round2(goal - (finalTaxable + finalTax.totalTax + extraCharges));
+
+  return {
+    serviceItems: nextServices,
+    productItems: nextProducts,
+    roundOff: exactRoundOff !== 0 ? String(exactRoundOff) : '',
+    subtotal: finalSub,
+    taxableAmount: finalTaxable,
+    ...finalTax,
+    grandTotal: round2(Math.max(0, finalTaxable + finalTax.totalTax + extraCharges + exactRoundOff))
+  };
+}
