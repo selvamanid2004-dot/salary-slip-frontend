@@ -46,8 +46,7 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
   const productItems = items.filter(it => it.item_type === 'product');
   const hasServices = serviceItems.length > 0;
   const hasProducts = productItems.length > 0;
-  const uniqueServiceSacs = [...new Set(serviceItems.map(it => it.sac_code).filter(Boolean))];
-  const summaryServiceSac = uniqueServiceSacs.length > 0 ? uniqueServiceSacs.join(', ') : '9983 (IT Services)';
+  const showServiceSacCol = isGst || serviceItems.some(it => Boolean(it.sac_code));
   const formattedClientName = formatCustomerNameWithMr(invoice.client_name);
   const billingSectionTitle = hasServices && hasProducts
     ? 'Services & Products Billing'
@@ -458,7 +457,7 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                     ? <div><strong style={{ fontWeight: 800 }}>Category:</strong> IT Services & Products</div>
                     : hasProducts
                       ? <div><strong style={{ fontWeight: 800 }}>Category:</strong> Product Supply</div>
-                      : <div><strong style={{ fontWeight: 800 }}>SAC Code:</strong> {summaryServiceSac}</div>
+                      : <div><strong style={{ fontWeight: 800 }}>Category:</strong> IT Services</div>
                 )}
                 {cleanedNotes && (
                   <div style={{ marginTop: '6px', fontStyle: 'italic', fontWeight: 700, color: '#1e293b', borderTop: '1px dashed #cbd5e1', paddingTop: '5px' }}>
@@ -474,10 +473,12 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
       {/* 3. Services & Products Line Items Tables */}
       {[
         { kind: 'service', heading: 'IT Services', list: serviceItems, descLabel: 'Service Description', codeLabel: 'SAC Code', rateLabel: 'Service Charge' },
-        { kind: 'product', heading: 'Products', list: productItems, descLabel: 'Product Description', codeLabel: 'HSN / SAC Code', rateLabel: 'Price' }
+        { kind: 'product', heading: 'Products', list: productItems, descLabel: 'Product Description', codeLabel: '', rateLabel: 'Price' }
       ].map((section) => {
         if (!section.list || section.list.length === 0) return null;
         const isProduct = section.kind === 'product';
+        const showSacCol = !isProduct && showServiceSacCol;
+        const timesNewRomanStyle = { fontFamily: "'Times New Roman', Times, serif" };
         return (
           <div key={section.kind} style={{ marginBottom: L.sectionGap }}>
             {hasServices && hasProducts && (
@@ -499,9 +500,9 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
               <thead>
                 <tr style={{ backgroundColor: '#111827', color: '#ffffff' }}>
                   <th style={{ width: '6%', padding: L.thPad, fontSize: '11.5px', fontWeight: 700, textAlign: 'center', textTransform: 'uppercase' }}>#</th>
-                  <th style={{ width: isProduct ? (isGst ? '48%' : '58%') : (isGst ? '46%' : '56%'), padding: L.thPad, fontSize: '11.5px', fontWeight: 700, textAlign: 'left', textTransform: 'uppercase' }}>{section.descLabel}</th>
-                  {isGst && (
-                    <th style={{ width: '12%', padding: L.thPad, fontSize: '11.5px', fontWeight: 700, textAlign: 'center', textTransform: 'uppercase' }}>{section.codeLabel}</th>
+                  <th style={{ width: isProduct ? '58%' : (showSacCol ? '46%' : '56%'), padding: L.thPad, fontSize: '11.5px', fontWeight: 700, textAlign: 'left', textTransform: 'uppercase' }}>{section.descLabel}</th>
+                  {showSacCol && (
+                    <th style={{ width: '12%', padding: L.thPad, fontSize: '11.5px', fontWeight: 700, textAlign: 'center', textTransform: 'uppercase', ...timesNewRomanStyle }}>{section.codeLabel}</th>
                   )}
                   {isProduct ? (
                     <>
@@ -511,7 +512,7 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                     </>
                   ) : (
                     <>
-                      <th style={{ width: isGst ? '18%' : '20%', padding: L.thPad, fontSize: '11.5px', fontWeight: 700, textAlign: 'center', textTransform: 'uppercase' }}>QNT / Tenure</th>
+                      <th style={{ width: showSacCol ? '18%' : '20%', padding: L.thPad, fontSize: '11.5px', fontWeight: 700, textAlign: 'center', textTransform: 'uppercase' }}>QNT / Tenure</th>
                       <th style={{ width: '18%', padding: L.thPad, fontSize: '11.5px', fontWeight: 700, textAlign: 'right', textTransform: 'uppercase' }}>Amount</th>
                     </>
                   )}
@@ -530,23 +531,8 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                       {idx + 1}
                     </td>
                     <td style={{ padding: L.tdPad, verticalAlign: 'top' }}>
-                      <div style={{ fontWeight: 800, color: '#0f172a', fontSize: L.itemTitle, display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                        <span>{item.service_title || item.product_name || item.title}</span>
-                        {!isProduct && item.sac_code && (
-                          <span
-                            style={{
-                              fontSize: '10.5px',
-                              fontWeight: 800,
-                              backgroundColor: '#eff6ff',
-                              color: '#1e3a8a',
-                              border: '1px solid #bfdbfe',
-                              padding: '1px 6px',
-                              borderRadius: '3px'
-                            }}
-                          >
-                            SAC: {item.sac_code}
-                          </span>
-                        )}
+                      <div style={{ fontWeight: 800, color: '#0f172a', fontSize: L.itemTitle }}>
+                        {item.service_title || item.product_name || item.title}
                       </div>
                       {item.description && (
                         <div style={{ fontSize: L.itemDesc, fontWeight: 700, color: '#1e293b', marginTop: '2px', whiteSpace: 'pre-line' }}>
@@ -554,8 +540,8 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                         </div>
                       )}
                     </td>
-                    {isGst && (
-                      <td style={{ padding: L.tdPad, textAlign: 'center', verticalAlign: 'top' }}>
+                    {showSacCol && (
+                      <td style={{ padding: L.tdPad, textAlign: 'center', verticalAlign: 'top', ...timesNewRomanStyle }}>
                         <span
                           style={{
                             display: 'inline-block',
@@ -564,7 +550,8 @@ export default function InvoiceDocument({ invoice, company, id = 'invoice-docume
                             backgroundColor: '#f1f5f9',
                             color: '#0f172a',
                             padding: '2px 6px',
-                            borderRadius: '3px'
+                            borderRadius: '3px',
+                            ...timesNewRomanStyle
                           }}
                         >
                           {item.sac_code || '—'}
