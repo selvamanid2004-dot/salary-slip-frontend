@@ -151,33 +151,53 @@ export function computeReverseGrandTotal({
         }
       });
     } else {
-      // Pick first named item, or fallback to first row
-      const targetEntry = tagged.find(x => x.item.service_title && String(x.item.service_title).trim() !== '') || tagged[0];
-      if (targetEntry.section === 'service') {
-        nextServices[targetEntry.idx] = { ...targetEntry.item, rate: targetSubtotal, amount: targetSubtotal };
-      } else {
-        const qty = (targetEntry.item.qty !== undefined && targetEntry.item.qty !== null && String(targetEntry.item.qty).trim() !== '')
-          ? Math.max(0.01, parseNum(targetEntry.item.qty, 1))
-          : 1;
-        const newRate = round2(targetSubtotal / qty);
-        nextProducts[targetEntry.idx] = { ...targetEntry.item, qty, rate: newRate, amount: round2(qty * newRate) };
-      }
+      // Distribute across all named items (or all products/services if unnamed) weighted by qty
+      const namedEntries = tagged.filter(x => x.item.service_title && String(x.item.service_title).trim() !== '');
+      const fallbackEntries = nextProducts.length > 0
+        ? tagged.filter(x => x.section === 'product')
+        : tagged;
+      const targets = namedEntries.length > 0 ? namedEntries : fallbackEntries;
+
+      const totalWeight = round2(
+        targets.reduce((sum, entry) => {
+          if (entry.section === 'service') return sum + 1;
+          const q = (entry.item.qty !== undefined && entry.item.qty !== null && String(entry.item.qty).trim() !== '')
+            ? Math.max(0.01, parseNum(entry.item.qty, 1))
+            : 1;
+          return sum + q;
+        }, 0)
+      ) || 1;
+      const unitValue = targetSubtotal / totalWeight;
+
+      targets.forEach((entry) => {
+        if (entry.section === 'service') {
+          const amt = round2(unitValue);
+          nextServices[entry.idx] = { ...entry.item, rate: amt, amount: amt };
+        } else {
+          const qty = (entry.item.qty !== undefined && entry.item.qty !== null && String(entry.item.qty).trim() !== '')
+            ? Math.max(0.01, parseNum(entry.item.qty, 1))
+            : 1;
+          const newRate = round2(unitValue);
+          nextProducts[entry.idx] = { ...entry.item, qty, rate: newRate, amount: round2(qty * newRate) };
+        }
+      });
     }
 
-    // Absorb 1-2 cent multi-item scaling remainder on the last active service or qty=1 product
+    // Absorb 1-2 cent multi-item scaling remainder while keeping quantities unchanged
     const actualSubAfterScale = round2(
       nextServices.reduce((s, it) => s + itemAmount(it, 'service'), 0) +
       nextProducts.reduce((s, it) => s + itemAmount(it, 'product'), 0)
     );
-    const subDiff = round2(targetSubtotal - actualSubAfterScale);
+    let subDiff = round2(targetSubtotal - actualSubAfterScale);
     if (subDiff !== 0) {
       let absorbed = false;
       for (let i = nextServices.length - 1; i >= 0; i -= 1) {
         const amt = itemAmount(nextServices[i], 'service');
-        if (amt > 0 || (nextServices[i].service_title && String(nextServices[i].service_title).trim())) {
+        if (amt > 0) {
           const adjusted = round2(amt + subDiff);
           if (adjusted >= 0) {
             nextServices[i] = { ...nextServices[i], rate: adjusted, amount: adjusted };
+            subDiff = 0;
             absorbed = true;
             break;
           }
@@ -189,11 +209,34 @@ export function computeReverseGrandTotal({
             ? parseNum(nextProducts[i].qty, 1)
             : 1;
           const amt = itemAmount(nextProducts[i], 'product');
-          if (q === 1 && (amt > 0 || (nextProducts[i].service_title && String(nextProducts[i].service_title).trim()))) {
+          if (q === 1 && amt > 0) {
             const adjusted = round2(amt + subDiff);
             if (adjusted >= 0) {
               nextProducts[i] = { ...nextProducts[i], rate: adjusted, amount: adjusted };
+              subDiff = 0;
+              absorbed = true;
               break;
+            }
+          }
+        }
+      }
+      if (!absorbed && subDiff !== 0) {
+        for (let i = nextProducts.length - 1; i >= 0; i -= 1) {
+          const q = (nextProducts[i].qty !== undefined && nextProducts[i].qty !== null && String(nextProducts[i].qty).trim() !== '')
+            ? parseNum(nextProducts[i].qty, 1)
+            : 1;
+          const r = Math.max(0, parseNum(nextProducts[i].rate, 0));
+          if (r > 0 && q > 0) {
+            const steps = Math.round(subDiff / (0.01 * q));
+            if (steps !== 0) {
+              const newRate = round2(r + steps * 0.01);
+              if (newRate >= 0) {
+                const oldAmt = round2(q * r);
+                const newAmt = round2(q * newRate);
+                subDiff = round2(subDiff - (newAmt - oldAmt));
+                nextProducts[i] = { ...nextProducts[i], rate: newRate, amount: newAmt };
+                if (Math.abs(subDiff) < 0.01) break;
+              }
             }
           }
         }

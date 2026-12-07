@@ -3,7 +3,7 @@
  * @description Create & Edit Modal for IT Company Quotations and Invoices (GST & Non-GST).
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   Plus,
@@ -110,6 +110,7 @@ export default function InvoiceModal({
   const [lockGrandTotal, setLockGrandTotal] = useState(false);
   const [targetGrandTotal, setTargetGrandTotal] = useState('');
   const [isGrandTotalFocused, setIsGrandTotalFocused] = useState(false);
+  const baselineItemsRef = useRef(null);
 
   // Bank, Terms & Notes
   const [bankName, setBankName] = useState('');
@@ -311,6 +312,7 @@ export default function InvoiceModal({
       setRoundOff(!Number.isNaN(parsedEditRoundOff) && parsedEditRoundOff !== 0 ? String(parsedEditRoundOff) : '');
       setLockGrandTotal(false);
       setTargetGrandTotal('');
+      baselineItemsRef.current = null;
 
       setBankName(editingInvoice.bank_name || company?.bank_name || '');
       setBankAccount(editingInvoice.bank_account_no || company?.bank_account_no || '');
@@ -351,6 +353,7 @@ export default function InvoiceModal({
       setRoundOff('');
       setLockGrandTotal(false);
       setTargetGrandTotal('');
+      baselineItemsRef.current = null;
 
       // Company defaults
       setBankName(company?.bank_name || '');
@@ -411,6 +414,29 @@ export default function InvoiceModal({
     }
   };
 
+  // Builds source items merging preserved baseline rates with live titles/quantities/metadata
+  const getReverseSourceItems = () => {
+    if (!baselineItemsRef.current) {
+      baselineItemsRef.current = {
+        serviceItems: serviceItems.map(it => ({ ...it })),
+        productItems: productItems.map(it => ({ ...it }))
+      };
+    }
+    const baseSvcMap = new Map((baselineItemsRef.current.serviceItems || []).map(it => [it.id, it]));
+    const baseProdMap = new Map((baselineItemsRef.current.productItems || []).map(it => [it.id, it]));
+
+    return {
+      srcServices: serviceItems.map((it) => {
+        const base = baseSvcMap.get(it.id);
+        return base ? { ...it, rate: base.rate, amount: base.amount } : it;
+      }),
+      srcProducts: productItems.map((it) => {
+        const base = baseProdMap.get(it.id);
+        return base ? { ...it, rate: base.rate, amount: base.amount } : it;
+      })
+    };
+  };
+
   // Syncs line items and roundOff when Target Grand Total mode is active
   const applyTargetGrandTotalSync = (goalRaw, overrides = {}) => {
     const cleaned = String(goalRaw ?? '').replace(/,/g, '').trim();
@@ -423,6 +449,8 @@ export default function InvoiceModal({
       nextChargesList.reduce((s, ch) => s + Math.max(0, parseNum(ch?.amount, 0)), 0)
     );
 
+    const { srcServices, srcProducts } = getReverseSourceItems();
+
     const res = computeReverseGrandTotal({
       targetGrandTotal: goalNum,
       billType: overrides.billType ?? billType,
@@ -433,8 +461,8 @@ export default function InvoiceModal({
       discountType: overrides.discountType ?? discountType,
       discountValue: overrides.discountValue ?? discountValue,
       additionalChargesTotal: extraTotal,
-      serviceItems,
-      productItems
+      serviceItems: srcServices,
+      productItems: srcProducts
     });
 
     setServiceItems(res.serviceItems);
@@ -445,7 +473,7 @@ export default function InvoiceModal({
   const handleGrandTotalInputChange = (val) => {
     setTargetGrandTotal(val);
     if (String(val).trim() === '') {
-      setLockGrandTotal(false);
+      // Keep baselineItemsRef intact while typing so backspacing -> retyping preserves weights
       return;
     }
     const parsed = parseNum(val, NaN);
@@ -526,6 +554,7 @@ export default function InvoiceModal({
 
   const handleItemChange = (section, index, field, value) => {
     if (field === 'rate' || (section === 'product' && field === 'qty')) {
+      baselineItemsRef.current = null;
       if (lockGrandTotal) {
         setLockGrandTotal(false);
         setTargetGrandTotal('');
@@ -572,10 +601,12 @@ export default function InvoiceModal({
   };
 
   const addSectionItem = (section) => {
+    baselineItemsRef.current = null;
     updateSectionItems(section, prev => [...prev, createBlankItem(section)]);
   };
 
   const removeSectionItem = (section, index) => {
+    baselineItemsRef.current = null;
     updateSectionItems(section, prev => prev.filter((_, i) => i !== index));
   };
 
@@ -1142,7 +1173,7 @@ export default function InvoiceModal({
                 unitPlaceholder: 'Unit / License',
                 defaultUnit: 'Unit',
                 qtyLabel: 'Qty',
-                priceLabel: 'Product Price (₹)',
+                priceLabel: 'Unit Price (₹)',
                 descPlaceholder: 'Product specifications / details (optional)',
                 removeTitle: 'Remove product'
               }
@@ -1797,7 +1828,7 @@ export default function InvoiceModal({
                         min="0"
                         step="any"
                         aria-label="Grand Total"
-                        value={isGrandTotalFocused ? (lockGrandTotal ? targetGrandTotal : String(grandTotal)) : (lockGrandTotal ? targetGrandTotal : String(grandTotal))}
+                        value={isGrandTotalFocused ? targetGrandTotal : (lockGrandTotal ? targetGrandTotal : String(grandTotal))}
                         onFocus={(e) => {
                           setIsGrandTotalFocused(true);
                           if (!lockGrandTotal) {
@@ -1807,6 +1838,11 @@ export default function InvoiceModal({
                         }}
                         onBlur={() => {
                           setIsGrandTotalFocused(false);
+                          if (String(targetGrandTotal).trim() === '') {
+                            setLockGrandTotal(false);
+                            baselineItemsRef.current = null;
+                            return;
+                          }
                           if (lockGrandTotal && targetGrandTotal !== '') {
                             const num = parseNum(targetGrandTotal, NaN);
                             if (!Number.isNaN(num)) {
@@ -1839,6 +1875,7 @@ export default function InvoiceModal({
                         onClick={() => {
                           setLockGrandTotal(false);
                           setTargetGrandTotal('');
+                          baselineItemsRef.current = null;
                         }}
                         style={{
                           background: 'transparent',
