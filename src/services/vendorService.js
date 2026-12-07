@@ -66,6 +66,14 @@ export const vendorService = {
     return res.data;
   },
 
+  async updateBill(id, billId, payload) {
+    const res = await apiRequest(`/vendors/${id}/bills/${billId}`, {
+      method: 'PUT',
+      body: payload
+    });
+    return res.data;
+  },
+
   async deleteBill(id, billId) {
     return apiRequest(`/vendors/${id}/bills/${billId}`, {
       method: 'DELETE'

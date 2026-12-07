@@ -126,11 +126,19 @@ export function downloadVendorRecordPdf(record) {
   };
 
   const productPrice = Number(record.product_price) || 0;
+  const gstEnabled = Boolean(record.gst_enabled);
+  const gstPercentage = gstEnabled ? (Number(record.gst_percentage) || 0) : 0;
+  const gstAmount = gstEnabled
+    ? (record.gst_amount !== undefined ? Number(record.gst_amount) : Math.round((productPrice * gstPercentage) / 100 * 100) / 100)
+    : 0;
+  const finalTotal = record.final_total !== undefined && record.final_total !== null
+    ? Number(record.final_total)
+    : Math.round((productPrice + gstAmount) * 100) / 100;
   const advancePaid = Number(record.advance_paid_amount) || 0;
   const outstandingBalance =
     record.outstanding_balance !== undefined && record.outstanding_balance !== null
       ? Number(record.outstanding_balance)
-      : Math.max(0, productPrice - advancePaid);
+      : Math.max(0, finalTotal - advancePaid);
   const qty = Number(record.quantity) || 1;
   const unit = record.unit || 'Unit';
   const unitPrice = Number(record.unit_price) || (qty > 0 ? productPrice / qty : productPrice);
@@ -194,7 +202,7 @@ export function downloadVendorRecordPdf(record) {
   cursorY += 5;
 
   // 3. Transaction & Financial Breakdown
-  drawSectionHeader('Product & Payment Summary');
+  drawSectionHeader('Product, GST & Payment Summary');
   drawKeyValueRows([
     { label: 'Product / Service', value: String(record.product_name || '—') },
     {
@@ -205,7 +213,19 @@ export function downloadVendorRecordPdf(record) {
       label: 'Payment Mode & Ref',
       value: `${record.payment_mode || 'Bank Transfer'}${record.payment_reference ? `   |   Ref / UTR: ${record.payment_reference}` : ''}`
     },
-    { label: 'Total Purchase Value', value: formatAmount(productPrice), isAmount: true, color: [15, 23, 42] },
+    { label: 'Product Price (Base)', value: formatAmount(productPrice), isAmount: true, color: [15, 23, 42] },
+    {
+      label: 'GST Option & Rate',
+      value: gstEnabled ? `Enabled  (${gstPercentage}% GST Applied)` : 'Disabled (No GST Applied)',
+      color: gstEnabled ? [30, 58, 138] : [100, 116, 139]
+    },
+    {
+      label: 'GST Amount',
+      value: gstEnabled ? formatAmount(gstAmount) : 'Rs. 0.00',
+      isAmount: true,
+      color: gstEnabled ? [30, 58, 138] : [100, 116, 139]
+    },
+    { label: 'Final Total Amount', value: formatAmount(finalTotal), isAmount: true, color: [15, 23, 42] },
     { label: 'Total Paid / Advance', value: formatAmount(advancePaid), isAmount: true, color: [6, 95, 70] },
     {
       label: 'Outstanding Balance',

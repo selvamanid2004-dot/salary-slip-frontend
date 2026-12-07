@@ -84,6 +84,8 @@ function createEmptyForm() {
     unit: 'Unit',
     unit_price: '',
     product_price: '',
+    gst_enabled: false,
+    gst_percentage: '18',
     advance_paid_amount: '0',
     transaction_date: today,
     payment_date: '',
@@ -112,7 +114,7 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [editingHasMultiPayments, setEditingHasMultiPayments] = useState(false);
+  const [editingExistingBills, setEditingExistingBills] = useState([]);
   const [showForm, setShowForm] = useState(true);
   const [formData, setFormData] = useState(createEmptyForm);
 
@@ -163,6 +165,14 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
       setRecords(list);
       // Keep open detail modal synced if the record updated
       setDetailRecord(prev => (prev ? list.find(item => item.id === prev.id) || null : null));
+      if (editingId) {
+        const refreshedEditRec = list.find(item => item.id === editingId);
+        if (refreshedEditRec) {
+          setEditingExistingBills(
+            (refreshedEditRec.bills || []).map(b => ({ ...b, _dirty: false }))
+          );
+        }
+      }
     } catch (err) {
       showToast(err.message || 'Failed to load vendor payment records', 'error');
     } finally {
@@ -197,10 +207,16 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
   };
 
   const productPriceVal = Math.max(0, parseFloat(formData.product_price) || 0);
+  const gstEnabledVal = Boolean(formData.gst_enabled);
+  const gstPercentageVal = gstEnabledVal ? Math.max(0, parseFloat(formData.gst_percentage) || 0) : 0;
+  const gstAmountVal = gstEnabledVal
+    ? Math.round(((productPriceVal * gstPercentageVal) / 100) * 100) / 100
+    : 0;
+  const finalTotalVal = Math.round((productPriceVal + gstAmountVal) * 100) / 100;
   const advancePaidVal = Math.max(0, parseFloat(formData.advance_paid_amount) || 0);
-  const outstandingBalanceVal = Math.max(0, Math.round((productPriceVal - advancePaidVal) * 100) / 100);
+  const outstandingBalanceVal = Math.max(0, Math.round((finalTotalVal - advancePaidVal) * 100) / 100);
   const formStatusPreview =
-    productPriceVal > 0 && advancePaidVal >= productPriceVal
+    finalTotalVal > 0 && advancePaidVal >= finalTotalVal
       ? 'Paid'
       : advancePaidVal > 0
         ? 'Partial'
@@ -250,7 +266,11 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
   const summary = useMemo(() => {
     return filteredRecords.reduce(
       (acc, rec) => {
-        acc.totalValue += Number(rec.product_price) || 0;
+        const finalTot = rec.final_total !== undefined && rec.final_total !== null
+          ? Number(rec.final_total)
+          : Number(rec.product_price) || 0;
+        acc.totalValue += finalTot;
+        acc.totalGst += Number(rec.gst_amount) || 0;
         acc.totalPaid += Number(rec.advance_paid_amount) || 0;
         acc.totalOutstanding += Number(rec.outstanding_balance) || 0;
         if (rec.payment_status === 'Paid') acc.paidCount += 1;
@@ -258,7 +278,7 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
         if (rec.is_overdue) acc.overdueCount += 1;
         return acc;
       },
-      { totalValue: 0, totalPaid: 0, totalOutstanding: 0, paidCount: 0, unpaidCount: 0, overdueCount: 0 }
+      { totalValue: 0, totalGst: 0, totalPaid: 0, totalOutstanding: 0, paidCount: 0, unpaidCount: 0, overdueCount: 0 }
     );
   }, [filteredRecords]);
 
@@ -426,9 +446,23 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
       showToast('Please enter a valid Total Product Price', 'error');
       return;
     }
+    if (formData.gst_enabled && (formData.gst_percentage === '' || Number(formData.gst_percentage) < 0)) {
+      showToast('Please enter a valid GST Percentage (0 or greater)', 'error');
+      return;
+    }
     if (formData.advance_paid_amount !== '' && Number(formData.advance_paid_amount) < 0) {
       showToast('Paid Amount cannot be negative', 'error');
       return;
+    }
+    for (const b of editingExistingBills) {
+      if (!b.bill_date) {
+        showToast(`Please select a Bill Date for existing file "${b.file_name}"`, 'error');
+        return;
+      }
+      if (!String(b.bill_reference || '').trim()) {
+        showToast(`Please enter a Bill Reference Number for existing file "${b.file_name}"`, 'error');
+        return;
+      }
     }
     for (const b of pendingFormBills) {
       if (!b.bill_date) {
@@ -457,7 +491,11 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
         unit: formData.unit || 'Unit',
         unit_price: parseFloat(formData.unit_price) || Math.round((productPriceVal / qty) * 100) / 100,
         product_price: productPriceVal,
-        advance_paid_amount: editingHasMultiPayments ? undefined : advancePaidVal,
+        gst_enabled: gstEnabledVal,
+        gst_percentage: gstPercentageVal,
+        gst_amount: gstAmountVal,
+        final_total: finalTotalVal,
+        advance_paid_amount: advancePaidVal,
         transaction_date: formData.transaction_date || getTodayISODate(),
         payment_date: advancePaidVal > 0 ? (formData.payment_date || formData.transaction_date || getTodayISODate()) : '',
         due_date: formData.due_date || '',
@@ -469,6 +507,15 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
       let savedRecord;
       if (editingId) {
         savedRecord = await vendorService.updateRecord(editingId, payload);
+        // Save any bill date / bill reference edits on already-uploaded bills
+        const dirtyExisting = editingExistingBills.filter(b => b._dirty);
+        for (const bill of dirtyExisting) {
+          await vendorService.updateBill(editingId, bill.id, {
+            bill_date: bill.bill_date,
+            bill_reference: String(bill.bill_reference).trim(),
+            notes: bill.notes || ''
+          });
+        }
       } else {
         savedRecord = await vendorService.createRecord(payload);
       }
@@ -479,13 +526,13 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
 
       showToast(
         editingId
-          ? `Vendor payment record updated${pendingFormBills.length ? ` with ${pendingFormBills.length} bill(s)` : ''}.`
+          ? `Vendor payment record updated${pendingFormBills.length ? ` with ${pendingFormBills.length} new bill(s)` : ''}.`
           : `Vendor payment record saved${pendingFormBills.length ? ` with ${pendingFormBills.length} bill(s)` : ''}.`,
         'success'
       );
 
       setEditingId(null);
-      setEditingHasMultiPayments(false);
+      setEditingExistingBills([]);
       setPendingFormBills([]);
       setFormData(createEmptyForm());
       await loadRecords();
@@ -498,8 +545,10 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
 
   const handleEdit = (rec) => {
     setEditingId(rec.id);
-    const hasMulti = Array.isArray(rec.payment_history) && rec.payment_history.length > 1;
-    setEditingHasMultiPayments(hasMulti);
+    setEditingExistingBills(
+      Array.isArray(rec.bills) ? rec.bills.map(b => ({ ...b, _dirty: false })) : []
+    );
+    setPendingFormBills([]);
     setShowForm(true);
     setFormData({
       vendor_name: rec.vendor_name || '',
@@ -514,6 +563,8 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
       unit: rec.unit || 'Unit',
       unit_price: String(rec.unit_price ?? ''),
       product_price: String(rec.product_price ?? ''),
+      gst_enabled: Boolean(rec.gst_enabled),
+      gst_percentage: rec.gst_enabled ? String(rec.gst_percentage ?? 18) : '18',
       advance_paid_amount: String(rec.advance_paid_amount ?? 0),
       transaction_date: rec.transaction_date || getTodayISODate(),
       payment_date: rec.payment_date || '',
@@ -527,7 +578,7 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
 
   const handleCancelEdit = () => {
     setEditingId(null);
-    setEditingHasMultiPayments(false);
+    setEditingExistingBills([]);
     setPendingFormBills([]);
     setFormData(createEmptyForm());
   };
@@ -648,7 +699,9 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
             {formatCurrency(summary.totalValue)}
           </div>
           <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-            Gross vendor bill total
+            {summary.totalGst > 0
+              ? `Includes ${formatCurrency(summary.totalGst)} total GST`
+              : 'Gross vendor bill total'}
           </div>
         </div>
 
@@ -842,7 +895,7 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
                 </div>
 
                 <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label className="form-label">Total Product Price (₹) *</label>
+                  <label className="form-label">Product Price (Base ₹) *</label>
                   <input
                     type="number"
                     min="0"
@@ -853,6 +906,111 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
                     onChange={(e) => setField('product_price', e.target.value)}
                     required
                   />
+                </div>
+              </div>
+
+              {/* Separate GST Option Box */}
+              <div
+                style={{
+                  padding: '14px 16px',
+                  borderRadius: '10px',
+                  border: `1px solid ${gstEnabledVal ? '#bfdbfe' : 'var(--border-color)'}`,
+                  backgroundColor: gstEnabledVal ? '#f0f7ff' : '#f8fafc',
+                  marginBottom: '6px'
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <label
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        cursor: 'pointer',
+                        fontWeight: 700,
+                        fontSize: '13.5px',
+                        color: 'var(--text-main)'
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={gstEnabledVal}
+                        onChange={(e) => setField('gst_enabled', e.target.checked)}
+                        style={{ width: '16px', height: '16px', cursor: 'pointer' }}
+                      />
+                      Apply GST on Vendor Product Price
+                    </label>
+                    <span
+                      style={{
+                        fontSize: '11.5px',
+                        fontWeight: 700,
+                        padding: '2px 8px',
+                        borderRadius: '999px',
+                        backgroundColor: gstEnabledVal ? '#dbeafe' : '#e2e8f0',
+                        color: gstEnabledVal ? '#1e40af' : '#475569'
+                      }}
+                    >
+                      {gstEnabledVal ? 'GST Enabled' : 'GST Disabled'}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                    {gstEnabledVal
+                      ? 'GST Amount is added automatically to Product Price'
+                      : 'Enable to calculate GST on Product Price'}
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px' }}>
+                  <div>
+                    <label className="form-label" style={{ fontSize: '12px' }}>Product Price (Base)</label>
+                    <div className="form-control" style={{ backgroundColor: '#ffffff', fontWeight: 700 }}>
+                      {formatCurrency(productPriceVal)}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="form-label" style={{ fontSize: '12px' }}>GST Percentage (%)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      className="form-control"
+                      placeholder="e.g., 18"
+                      value={gstEnabledVal ? formData.gst_percentage : '0'}
+                      onChange={(e) => setField('gst_percentage', e.target.value)}
+                      disabled={!gstEnabledVal}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="form-label" style={{ fontSize: '12px' }}>Calculated GST Amount (₹)</label>
+                    <div
+                      className="form-control"
+                      style={{
+                        backgroundColor: '#ffffff',
+                        fontWeight: 700,
+                        color: gstEnabledVal ? '#1d4ed8' : 'var(--text-secondary)'
+                      }}
+                    >
+                      {formatCurrency(gstAmountVal)}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="form-label" style={{ fontSize: '12px' }}>Final Total (Incl. GST)</label>
+                    <div
+                      className="form-control"
+                      style={{
+                        backgroundColor: '#1e3a8a',
+                        color: '#ffffff',
+                        fontWeight: 800,
+                        borderColor: '#1e3a8a'
+                      }}
+                    >
+                      {formatCurrency(finalTotalVal)}
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -928,9 +1086,29 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', marginBottom: '14px' }}>
                 <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label className="form-label">
-                    Advance / Paid Amount (₹) {editingHasMultiPayments && '(Managed via Installments)'}
-                  </label>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                    <label className="form-label" style={{ marginBottom: 0 }}>
+                      Advance / Paid Amount (₹)
+                    </label>
+                    {outstandingBalanceVal > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setField('advance_paid_amount', String(finalTotalVal))}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          padding: 0,
+                          color: '#047857',
+                          fontSize: '11.5px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          textDecoration: 'underline'
+                        }}
+                      >
+                        Mark Full ({formatCurrency(finalTotalVal)})
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="number"
                     min="0"
@@ -939,13 +1117,7 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
                     placeholder="0.00"
                     value={formData.advance_paid_amount}
                     onChange={(e) => setField('advance_paid_amount', e.target.value)}
-                    disabled={editingHasMultiPayments}
                   />
-                  {editingHasMultiPayments && (
-                    <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '3px' }}>
-                      Use "+ Pay" on the table to add another installment.
-                    </div>
-                  )}
                 </div>
 
                 <div className="form-group" style={{ marginBottom: 0 }}>
@@ -996,6 +1168,113 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
                   />
                 </label>
               </div>
+
+              {editingId && editingExistingBills.length > 0 && (
+                <div style={{ marginBottom: '12px' }}>
+                  <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-primary)', marginBottom: '8px' }}>
+                    Existing Uploaded Bills ({editingExistingBills.length} preserved automatically)
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {editingExistingBills.map((bill, idx) => {
+                      const fmt = getFileFormatBadge(bill.mime_type, bill.file_name);
+                      const isBusy = loadingBillId === bill.id;
+                      return (
+                        <div
+                          key={bill.id}
+                          style={{
+                            padding: '10px 12px',
+                            borderRadius: '8px',
+                            border: `1px solid ${bill._dirty ? '#93c5fd' : 'var(--border-color)'}`,
+                            backgroundColor: bill._dirty ? '#eff6ff' : '#ffffff',
+                            display: 'grid',
+                            gridTemplateColumns: '1.5fr 0.95fr 1.1fr 1.1fr auto',
+                            gap: '8px',
+                            alignItems: 'center'
+                          }}
+                        >
+                          <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, fontSize: '12.5px' }}>
+                              <span style={{ fontSize: '10px', fontWeight: 700, padding: '1px 6px', borderRadius: '4px', backgroundColor: fmt.bg, color: fmt.color, border: `1px solid ${fmt.border}` }}>
+                                {fmt.label}
+                              </span>
+                              <span style={{ wordBreak: 'break-all' }}>{bill.file_name}</span>
+                            </div>
+                            <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                              {formatFileSize(bill.file_size)} · Uploaded {formatDateTime(bill.created_at)}
+                            </div>
+                          </div>
+
+                          <input
+                            type="date"
+                            className="form-control"
+                            value={bill.bill_date || ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setEditingExistingBills(prev => prev.map((b, i) => (i === idx ? { ...b, bill_date: val, _dirty: true } : b)));
+                            }}
+                            title="Edit Bill Date"
+                          />
+
+                          <input
+                            type="text"
+                            className="form-control"
+                            placeholder="Bill Ref # *"
+                            value={bill.bill_reference || ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setEditingExistingBills(prev => prev.map((b, i) => (i === idx ? { ...b, bill_reference: val, _dirty: true } : b)));
+                            }}
+                            title="Edit Bill Reference Number"
+                          />
+
+                          <input
+                            type="text"
+                            className="form-control"
+                            placeholder="Document note"
+                            value={bill.notes || ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setEditingExistingBills(prev => prev.map((b, i) => (i === idx ? { ...b, notes: val, _dirty: true } : b)));
+                            }}
+                            title="Edit Document Note"
+                          />
+
+                          <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              onClick={() => handleViewBill(editingId, bill)}
+                              disabled={isBusy}
+                              title="View Document"
+                            >
+                              {isBusy ? <Loader2 size={14} className="spin" /> : <Eye size={14} />}
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              onClick={() => handleDownloadBill(editingId, bill)}
+                              disabled={isBusy}
+                              title="Download Document"
+                            >
+                              <Download size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              style={{ color: 'var(--color-danger)' }}
+                              onClick={() => handleDeleteBill(editingId, bill)}
+                              disabled={isBusy}
+                              title="Delete Bill"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {pendingFormBills.length === 0 ? (
                 <div style={{ padding: '12px 14px', borderRadius: '8px', border: '1px dashed var(--border-color)', backgroundColor: '#f8fafc', fontSize: '12.5px', color: 'var(--text-secondary)', marginBottom: '6px' }}>
@@ -1204,7 +1483,7 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
                 <th>Detailed Date Timeline</th>
                 <th>Payment Info & Status</th>
                 <th>Uploaded Bills</th>
-                <th style={{ textAlign: 'right' }}>Total Price</th>
+                <th style={{ textAlign: 'right' }}>Total (Incl. GST)</th>
                 <th style={{ textAlign: 'right' }}>Paid</th>
                 <th style={{ textAlign: 'right' }}>Balance</th>
                 <th style={{ textAlign: 'right' }}>Actions</th>
@@ -1362,8 +1641,19 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
                         )}
                       </td>
 
-                      <td style={{ textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                        {formatCurrency(rec.product_price)}
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>
+                          {formatCurrency(rec.final_total ?? rec.product_price)}
+                        </div>
+                        {rec.gst_enabled ? (
+                          <div style={{ fontSize: '11px', color: '#1d4ed8', marginTop: '2px' }}>
+                            Base: {formatCurrency(rec.product_price)} + {rec.gst_percentage}% GST ({formatCurrency(rec.gst_amount)})
+                          </div>
+                        ) : (
+                          <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                            No GST
+                          </div>
+                        )}
                       </td>
                       <td style={{ textAlign: 'right', fontWeight: 700, color: '#059669', whiteSpace: 'nowrap' }}>
                         {formatCurrency(rec.advance_paid_amount)}
@@ -1503,15 +1793,24 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
               </div>
 
               {/* Financial Strip */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: '10px' }}>
                 <div style={{ padding: '12px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
-                  <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>Product / Qty</div>
-                  <div style={{ fontWeight: 700, marginTop: '2px' }}>{detailRecord.product_name}</div>
-                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{detailRecord.quantity} {detailRecord.unit} @ {formatCurrency(detailRecord.unit_price)}</div>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>Product Price</div>
+                  <div style={{ fontWeight: 800, fontSize: '16px', marginTop: '2px' }}>{formatCurrency(detailRecord.product_price)}</div>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>{detailRecord.quantity} {detailRecord.unit} @ {formatCurrency(detailRecord.unit_price)}</div>
                 </div>
-                <div style={{ padding: '12px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
-                  <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>Total Value</div>
-                  <div style={{ fontWeight: 800, fontSize: '17px', marginTop: '2px' }}>{formatCurrency(detailRecord.product_price)}</div>
+                <div style={{ padding: '12px', borderRadius: '8px', border: `1px solid ${detailRecord.gst_enabled ? '#bfdbfe' : 'var(--border-color)'}`, backgroundColor: detailRecord.gst_enabled ? '#eff6ff' : '#ffffff' }}>
+                  <div style={{ fontSize: '11.5px', color: detailRecord.gst_enabled ? '#1d4ed8' : 'var(--text-secondary)' }}>
+                    {detailRecord.gst_enabled ? `GST (${detailRecord.gst_percentage}%)` : 'GST (Disabled)'}
+                  </div>
+                  <div style={{ fontWeight: 800, fontSize: '16px', color: detailRecord.gst_enabled ? '#1d4ed8' : 'var(--text-secondary)', marginTop: '2px' }}>
+                    {formatCurrency(detailRecord.gst_enabled ? detailRecord.gst_amount : 0)}
+                  </div>
+                  <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>{detailRecord.product_name}</div>
+                </div>
+                <div style={{ padding: '12px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc' }}>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>Final Total</div>
+                  <div style={{ fontWeight: 800, fontSize: '17px', marginTop: '2px' }}>{formatCurrency(detailRecord.final_total ?? detailRecord.product_price)}</div>
                 </div>
                 <div style={{ padding: '12px', borderRadius: '8px', border: '1px solid #a7f3d0', backgroundColor: '#ecfdf5' }}>
                   <div style={{ fontSize: '11.5px', color: '#047857' }}>Total Paid</div>
@@ -1749,9 +2048,20 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
                 </div>
               )}
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-outline" onClick={() => setDetailRecord(null)}>
                   Close
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => {
+                    const rec = detailRecord;
+                    setDetailRecord(null);
+                    handleEdit(rec);
+                  }}
+                >
+                  <Edit size={15} /> Edit Vendor Details
                 </button>
                 <button type="button" className="btn btn-primary" onClick={() => handleDownloadPdf(detailRecord)}>
                   <Download size={15} /> Download Detailed PDF
