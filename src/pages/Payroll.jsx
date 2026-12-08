@@ -96,15 +96,15 @@ export default function Payroll({
       <div className="card" style={{ marginBottom: '20px' }}>
         <div className="card-body" style={{ padding: '16px 20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', width: '100%', flex: '1 1 600px' }}>
               {/* Filter By Employee */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <UserCheck size={16} color="var(--color-primary)" />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flex: '1 1 200px', minWidth: '170px' }}>
+                <UserCheck size={16} color="var(--color-primary)" style={{ flexShrink: 0 }} />
                 <select
                   className="form-select"
                   value={selectedEmployee}
                   onChange={(e) => setSelectedEmployee(e.target.value)}
-                  style={{ minWidth: '190px' }}
+                  style={{ width: '100%' }}
                 >
                   <option value="">All Employees</option>
                   {employees && employees.map((emp) => {
@@ -119,13 +119,13 @@ export default function Payroll({
               </div>
 
               {/* Filter By Month */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <Calendar size={16} color="var(--color-primary)" />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flex: '1 1 150px', minWidth: '130px' }}>
+                <Calendar size={16} color="var(--color-primary)" style={{ flexShrink: 0 }} />
                 <select
                   className="form-select"
                   value={selectedMonth}
                   onChange={(e) => setSelectedMonth(e.target.value)}
-                  style={{ minWidth: '140px' }}
+                  style={{ width: '100%' }}
                 >
                   <option value="">All Months</option>
                   {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
@@ -137,12 +137,12 @@ export default function Payroll({
               </div>
 
               {/* Filter By Year */}
-              <div>
+              <div style={{ flex: '0 1 120px', minWidth: '105px' }}>
                 <select
                   className="form-select"
                   value={selectedYear}
                   onChange={(e) => setSelectedYear(e.target.value)}
-                  style={{ minWidth: '110px' }}
+                  style={{ width: '100%' }}
                 >
                   <option value="">All Years</option>
                   <option value="2024">2024</option>
@@ -154,7 +154,7 @@ export default function Payroll({
               </div>
 
               {/* Quick Search Input */}
-              <div style={{ position: 'relative', minWidth: 'min(100%, 220px)', flex: 1 }}>
+              <div style={{ position: 'relative', minWidth: 'min(100%, 200px)', flex: '2 1 220px' }}>
                 <Search
                   size={15}
                   style={{ position: 'absolute', left: '10px', top: '11px', color: 'var(--text-muted)' }}

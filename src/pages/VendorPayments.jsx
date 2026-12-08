@@ -845,7 +845,7 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
               <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-secondary)', marginBottom: '10px' }}>
                 2. Product / Service & Pricing
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '2fr 0.7fr 0.8fr 1fr 1.1fr', gap: '14px', marginBottom: '18px' }}>
+              <div className="vendor-product-grid">
                 <div className="form-group" style={{ marginBottom: 0 }}>
                   <label className="form-label">Product / Service Description *</label>
                   <input
@@ -1181,15 +1181,12 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
                       return (
                         <div
                           key={bill.id}
+                          className="vendor-bill-row-grid"
                           style={{
                             padding: '10px 12px',
                             borderRadius: '8px',
                             border: `1px solid ${bill._dirty ? '#93c5fd' : 'var(--border-color)'}`,
-                            backgroundColor: bill._dirty ? '#eff6ff' : '#ffffff',
-                            display: 'grid',
-                            gridTemplateColumns: '1.5fr 0.95fr 1.1fr 1.1fr auto',
-                            gap: '8px',
-                            alignItems: 'center'
+                            backgroundColor: bill._dirty ? '#eff6ff' : '#ffffff'
                           }}
                         >
                           <div>
@@ -1287,15 +1284,12 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
                     return (
                       <div
                         key={bill.localId}
+                        className="vendor-bill-row-grid"
                         style={{
                           padding: '12px',
                           borderRadius: '8px',
                           border: '1px solid var(--border-color)',
-                          backgroundColor: '#f8fafc',
-                          display: 'grid',
-                          gridTemplateColumns: '1.6fr 1fr 1.2fr 1.2fr auto',
-                          gap: '10px',
-                          alignItems: 'center'
+                          backgroundColor: '#f8fafc'
                         }}
                       >
                         <div>
@@ -1404,7 +1398,7 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
         </div>
 
         {/* Search, Status, Mode, and Date Range Filter Bar */}
-        <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border-color)', backgroundColor: '#f8fafc', display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr', gap: '10px', alignItems: 'end' }}>
+        <div className="vendor-filter-grid">
           <div>
             <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
               Search Vendor / Product / Ref
@@ -1899,7 +1893,7 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       {modalUploadBills.map((b, idx) => (
-                        <div key={b.localId} style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr 1.1fr auto', gap: '8px', alignItems: 'center' }}>
+                        <div key={b.localId} className="vendor-modal-bill-grid">
                           <div style={{ fontSize: '12.5px', fontWeight: 600, wordBreak: 'break-all' }}>
                             {b.file_name} <span style={{ fontWeight: 400, color: 'var(--text-secondary)' }}>({formatFileSize(b.file_size)})</span>
                           </div>

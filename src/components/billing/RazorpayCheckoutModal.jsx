@@ -414,11 +414,12 @@ export default function RazorpayCheckoutModal({
               <h3 style={{ fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#475569', marginBottom: '12px' }}>
                 1. Customer / Client Information
               </h3>
-              <div className="form-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)', gap: '14px' }}>
+              <div className="form-grid">
                 <div className="form-group">
-                  <label>Customer Name <span style={{ color: 'red' }}>*</span></label>
+                  <label className="form-label">Customer Name <span style={{ color: 'red' }}>*</span></label>
                   <input
                     type="text"
+                    className="form-control"
                     required
                     placeholder="e.g. Ramesh Kumar"
                     value={formData.clientName}
@@ -426,18 +427,20 @@ export default function RazorpayCheckoutModal({
                   />
                 </div>
                 <div className="form-group">
-                  <label>Company Name (Optional)</label>
+                  <label className="form-label">Company Name (Optional)</label>
                   <input
                     type="text"
+                    className="form-control"
                     placeholder="e.g. Acme Tech Solutions Pvt Ltd"
                     value={formData.clientCompany}
                     onChange={(e) => handleInputChange('clientCompany', e.target.value)}
                   />
                 </div>
                 <div className="form-group">
-                  <label>Customer Phone <span style={{ color: 'red' }}>*</span></label>
+                  <label className="form-label">Customer Phone <span style={{ color: 'red' }}>*</span></label>
                   <input
                     type="tel"
+                    className="form-control"
                     required
                     placeholder="e.g. 9876543210"
                     value={formData.clientPhone}
@@ -445,18 +448,20 @@ export default function RazorpayCheckoutModal({
                   />
                 </div>
                 <div className="form-group">
-                  <label>Customer Email</label>
+                  <label className="form-label">Customer Email</label>
                   <input
                     type="email"
+                    className="form-control"
                     placeholder="e.g. client@example.com"
                     value={formData.clientEmail}
                     onChange={(e) => handleInputChange('clientEmail', e.target.value)}
                   />
                 </div>
                 <div className="form-group">
-                  <label>City & State</label>
+                  <label className="form-label">City & State</label>
                   <input
                     type="text"
+                    className="form-control"
                     placeholder="e.g. Chennai, Tamil Nadu"
                     value={formData.clientCity}
                     onChange={(e) => handleInputChange('clientCity', e.target.value)}
@@ -464,9 +469,10 @@ export default function RazorpayCheckoutModal({
                 </div>
                 {isGst && (
                   <div className="form-group">
-                    <label>Client GSTIN (Optional)</label>
+                    <label className="form-label">Client GSTIN (Optional)</label>
                     <input
                       type="text"
+                      className="form-control"
                       placeholder="e.g. 33AAAAA0000A1Z5"
                       value={formData.clientGstin}
                       onChange={(e) => handleInputChange('clientGstin', e.target.value)}
@@ -481,10 +487,11 @@ export default function RazorpayCheckoutModal({
               <h3 style={{ fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#475569', marginBottom: '12px' }}>
                 2. Service Description & Amount (Fully Editable)
               </h3>
-              <div className="form-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)', gap: '14px' }}>
-                <div className="form-group" style={{ gridColumn: 'span 2' }}>
-                  <label>Select Service Template or Type Custom</label>
+              <div className="form-grid">
+                <div className="form-group full-width">
+                  <label className="form-label">Select Service Template or Type Custom</label>
                   <select
+                    className="form-select"
                     value={formData.serviceTitle}
                     onChange={handlePresetChange}
                     style={{ marginBottom: '6px' }}
@@ -499,9 +506,10 @@ export default function RazorpayCheckoutModal({
                 </div>
 
                 <div className="form-group">
-                  <label>Service Title <span style={{ color: 'red' }}>*</span></label>
+                  <label className="form-label">Service Title <span style={{ color: 'red' }}>*</span></label>
                   <input
                     type="text"
+                    className="form-control"
                     required
                     value={formData.serviceTitle}
                     onChange={(e) => handleInputChange('serviceTitle', e.target.value)}
@@ -509,17 +517,19 @@ export default function RazorpayCheckoutModal({
                 </div>
 
                 <div className="form-group">
-                  <label>SAC Code (IT Services)</label>
+                  <label className="form-label">SAC Code (IT Services)</label>
                   <input
                     type="text"
+                    className="form-control"
                     value={formData.sacCode}
                     onChange={(e) => handleInputChange('sacCode', e.target.value)}
                   />
                 </div>
 
-                <div className="form-group" style={{ gridColumn: 'span 2' }}>
-                  <label>Detailed Scope / Description</label>
+                <div className="form-group full-width">
+                  <label className="form-label">Detailed Scope / Description</label>
                   <textarea
+                    className="form-control"
                     rows={2}
                     value={formData.serviceDescription}
                     onChange={(e) => handleInputChange('serviceDescription', e.target.value)}
@@ -528,9 +538,10 @@ export default function RazorpayCheckoutModal({
                 </div>
 
                 <div className="form-group">
-                  <label>Amount to Pay (₹ INR) <span style={{ color: 'red' }}>*</span></label>
+                  <label className="form-label">Amount to Pay (₹ INR) <span style={{ color: 'red' }}>*</span></label>
                   <input
                     type="number"
+                    className="form-control"
                     min="1"
                     step="any"
                     required
@@ -682,7 +693,6 @@ export default function RazorpayCheckoutModal({
                 type="submit"
                 className="btn btn-primary"
                 disabled={isProcessing || isCreatingLink || amountVal <= 0}
-                style={{ minWidth: '185px' }}
               >
                 {isProcessing ? (
                   <>

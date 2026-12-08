@@ -218,7 +218,7 @@ export default function Billing({
       {/* 3. Filters & Search Bar */}
       <div className="card" style={{ marginBottom: '20px' }}>
         <div className="card-body" style={{ padding: '16px 20px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}>
+          <div className="billing-filter-bar">
             {/* Search */}
             <form onSubmit={handleSearchSubmit} style={{ display: 'flex', gap: '8px', minWidth: 'min(100%, 260px)', flex: 1 }}>
               <div style={{ position: 'relative', width: '100%' }}>
@@ -240,7 +240,7 @@ export default function Billing({
             {/* Filter Pills */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
               {/* Doc Type Filter */}
-              <div style={{ display: 'flex', backgroundColor: '#f1f5f9', padding: '3px', borderRadius: '6px' }}>
+              <div className="billing-filter-pills">
                 <button
                   type="button"
                   className={`btn btn-sm ${docTypeFilter === 'all' ? 'btn-primary' : 'btn-ghost'}`}
@@ -268,7 +268,7 @@ export default function Billing({
               </div>
 
               {/* Invoice / Bill Type Filter */}
-              <div style={{ display: 'flex', backgroundColor: '#f1f5f9', padding: '3px', borderRadius: '6px' }}>
+              <div className="billing-filter-pills">
                 <button
                   type="button"
                   className={`btn btn-sm ${billTypeFilter === 'all' ? 'btn-primary' : 'btn-ghost'}`}

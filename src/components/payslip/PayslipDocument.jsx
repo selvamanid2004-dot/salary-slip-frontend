@@ -74,8 +74,11 @@ export default function PayslipDocument({ payroll, employee, company }) {
         border: '1px solid #e2e8f0',
         borderRadius: '8px',
         padding: '36px',
-        maxWidth: '820px',
+        width: '800px',
+        minWidth: '800px',
+        maxWidth: '800px',
         margin: '0 auto',
+        boxSizing: 'border-box',
         color: '#0f172a',
         fontFamily: "'Inter', sans-serif"
       }}

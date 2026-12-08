@@ -7,8 +7,7 @@
 import React, { useState, useEffect } from 'react';
 import { payrollService } from '../../services/payrollService';
 import { formatCurrency, formatDate } from '../../utils/formatters';
-import html2canvas from 'html2canvas';
-import jsPDF from 'jspdf';
+import { exportElementToPdf } from '../../utils/pdfExport';
 import {
   FileSpreadsheet,
   Printer,
@@ -89,28 +88,18 @@ export default function AnnualStatementModal({
   const companyAddress = comp?.address || comp?.address_line1 || 'Company Address';
   const companyMobile = comp?.mobile_number || comp?.phone || '';
 
-  // Client-Side PDF Generation via html2canvas & jsPDF
+  // Client-Side PDF Generation via fixed-desktop off-screen clone (consistent on mobile & desktop)
   const handleDownloadPdf = async () => {
-    const element = document.getElementById('annual-statement-sheet');
-    if (!element) return;
-
     try {
       setIsExporting(true);
-      const canvas = await html2canvas(element, {
-        scale: 2,
-        useCORS: true,
-        logging: false,
-        backgroundColor: '#ffffff'
-      });
-
-      const imgData = canvas.toDataURL('image/png');
-      const pdf = new jsPDF('p', 'mm', 'a4');
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-
-      pdf.addImage(imgData, 'PNG', 0, 8, pdfWidth, pdfHeight);
       const safeName = empName.replace(/\s+/g, '_');
-      pdf.save(`Annual_Salary_Statement_${safeName}_${selectedYear}.pdf`);
+      await exportElementToPdf({
+        elementId: 'annual-statement-sheet',
+        fileName: `Annual_Salary_Statement_${safeName}_${selectedYear}.pdf`,
+        desktopWidth: 840,
+        marginMm: 6,
+        singlePageOnly: true
+      });
     } catch (err) {
       console.error('Failed to export PDF:', err);
       alert('Unable to generate PDF automatically. You can use the Print button to Save as PDF.');
@@ -135,7 +124,7 @@ export default function AnnualStatementModal({
       >
         {/* Modal Header */}
         <div className="modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div className="preview-modal-actions">
             <div
               style={{
                 width: '36px',
@@ -160,7 +149,7 @@ export default function AnnualStatementModal({
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div className="preview-modal-actions">
             <button
               type="button"
               className="btn btn-outline btn-sm"
@@ -266,22 +255,29 @@ export default function AnnualStatementModal({
               <div>Generating Annual Salary Statement...</div>
             </div>
           ) : (
-            <div className="document-preview-wrapper">
-              <div
-                className="payslip-print-target"
-                id="annual-statement-sheet"
-                style={{
-                  backgroundColor: '#ffffff',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '8px',
-                  padding: '36px',
-                  maxWidth: '860px',
-                  margin: '0 auto',
-                  color: '#0f172a',
-                  fontFamily: "'Inter', sans-serif",
-                  boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)'
-                }}
-              >
+            <>
+              <div className="mobile-scroll-hint">
+                Swipe horizontally to inspect full A4 statement · PDF downloads in full A4 layout
+              </div>
+              <div className="document-preview-wrapper">
+                <div
+                  className="payslip-print-target"
+                  id="annual-statement-sheet"
+                  style={{
+                    backgroundColor: '#ffffff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '8px',
+                    padding: '36px',
+                    width: '840px',
+                    minWidth: '840px',
+                    maxWidth: '840px',
+                    boxSizing: 'border-box',
+                    margin: '0 auto',
+                    color: '#0f172a',
+                    fontFamily: "'Inter', sans-serif",
+                    boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)'
+                  }}
+                >
               {/* 1. Statement Letterhead */}
               <div
                 style={{
@@ -580,9 +576,10 @@ export default function AnnualStatementModal({
               <div style={{ textAlign: 'center', marginTop: '24px', fontSize: '10px', color: '#94a3b8' }}>
                 This is a computer-generated Annual Salary Statement • WorkPulse System
               </div>
+              </div>
             </div>
-          </div>
-        )}
+            </>
+          )}
         </div>
 
         {/* Modal Footer: Fixed Pinned Action Buttons */}

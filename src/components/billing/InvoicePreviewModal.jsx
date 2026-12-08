@@ -6,8 +6,7 @@
 import React, { useState } from 'react';
 import { X, Printer, Download, ExternalLink, Loader2, ArrowRightLeft } from 'lucide-react';
 import InvoiceDocument from './InvoiceDocument';
-import html2canvas from 'html2canvas';
-import jsPDF from 'jspdf';
+import { exportElementToPdf } from '../../utils/pdfExport';
 import { invoiceService } from '../../services/invoiceService';
 
 export default function InvoicePreviewModal({
@@ -37,148 +36,17 @@ export default function InvoicePreviewModal({
     }
   };
 
-  // Client-Side PDF Generation via html2canvas & jsPDF
-  // Accurately captures the full invoice element without clipping and slices pages if multi-page
+  // Client-Side PDF Generation via fixed-desktop off-screen clone (consistent on mobile & desktop)
   const handleDownloadPdf = async () => {
-    const element = document.getElementById('billing-document-to-export');
-    if (!element) return;
-
     try {
       setIsExporting(true);
-
-      // Measure atomic block boundaries before rasterizing so multi-page breaks never slice rows/terms/signature
-      const elementRect = element.getBoundingClientRect();
-      const targetWidth = element.offsetWidth || 800;
-      const targetHeight = element.scrollHeight || element.offsetHeight;
-
-      // Capture complete element at high DPI (scale: 2) with zero scroll clipping
-      const canvas = await html2canvas(element, {
-        scale: 2,
-        useCORS: true,
-        allowTaint: true,
-        logging: false,
-        backgroundColor: '#ffffff',
-        scrollX: 0,
-        scrollY: 0,
-        x: 0,
-        y: 0,
-        width: targetWidth,
-        height: targetHeight,
-        windowWidth: targetWidth,
-        windowHeight: targetHeight
+      await exportElementToPdf({
+        elementId: 'billing-document-to-export',
+        fileName,
+        desktopWidth: 800,
+        marginMm: 5,
+        singlePageOnly: false
       });
-
-      const canvasScaleY = targetHeight > 0 ? canvas.height / targetHeight : 2;
-      const atomicBlocks = Array.from(element.querySelectorAll('tr, [data-pdf-block]'))
-        .map((node) => {
-          const r = node.getBoundingClientRect();
-          const top = Math.max(0, Math.floor((r.top - elementRect.top) * canvasScaleY));
-          const bottom = Math.min(canvas.height, Math.ceil((r.bottom - elementRect.top) * canvasScaleY));
-          return { top, bottom };
-        })
-        .filter((b) => b.bottom > b.top);
-
-      // A4 dimensions in mm: 210 x 297 mm (tight 5mm margins maximize single-page capacity)
-      const pdf = new jsPDF({
-        orientation: 'p',
-        unit: 'mm',
-        format: 'a4',
-        compress: true
-      });
-
-      const pageWidth = 210;
-      const pageHeight = 297;
-      const margin = 5;
-      const printableWidth = pageWidth - (margin * 2); // 200mm
-      const printableHeight = pageHeight - (margin * 2); // 287mm
-
-      const mmPerPixel = printableWidth / canvas.width;
-      const totalCanvasHeightMm = canvas.height * mmPerPixel;
-      const pageCanvasHeight = Math.floor(printableHeight / mmPerPixel);
-
-      if (totalCanvasHeightMm <= printableHeight * 1.04) {
-        // Fits on single A4 page (if slight <4% overflow, proportionally scale within 1 page so signature stays together)
-        const scaleRatio = totalCanvasHeightMm > printableHeight ? printableHeight / totalCanvasHeightMm : 1;
-        const finalWidthMm = printableWidth * scaleRatio;
-        const finalHeightMm = Math.min(printableHeight, totalCanvasHeightMm * scaleRatio);
-        const offsetX = margin + ((printableWidth - finalWidthMm) / 2);
-
-        pdf.addImage(
-          canvas.toDataURL('image/png'),
-          'PNG',
-          offsetX,
-          margin,
-          finalWidthMm,
-          finalHeightMm,
-          undefined,
-          'FAST'
-        );
-      } else {
-        // Multi-page: slice cleanly between atomic blocks/rows without cutting any content
-        let renderedPixelsY = 0;
-        let pageIndex = 0;
-
-        while (renderedPixelsY < canvas.height) {
-          if (pageIndex > 0) {
-            pdf.addPage();
-          }
-
-          let endY = Math.min(canvas.height, renderedPixelsY + pageCanvasHeight);
-
-          if (endY < canvas.height) {
-            const intersecting = atomicBlocks.filter(
-              (b) => b.top < endY && b.bottom > endY && (b.bottom - b.top) < pageCanvasHeight * 0.8
-            );
-            if (intersecting.length > 0) {
-              const safeBreak = Math.min(...intersecting.map((b) => b.top));
-              if (safeBreak > renderedPixelsY + 40) {
-                endY = safeBreak;
-              }
-            }
-          }
-
-          const currentSliceHeight = Math.max(1, endY - renderedPixelsY);
-
-          const sliceCanvas = document.createElement('canvas');
-          sliceCanvas.width = canvas.width;
-          sliceCanvas.height = currentSliceHeight;
-
-          const sliceCtx = sliceCanvas.getContext('2d');
-          sliceCtx.fillStyle = '#ffffff';
-          sliceCtx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
-
-          sliceCtx.drawImage(
-            canvas,
-            0,
-            renderedPixelsY,
-            canvas.width,
-            currentSliceHeight,
-            0,
-            0,
-            canvas.width,
-            currentSliceHeight
-          );
-
-          const sliceDataUrl = sliceCanvas.toDataURL('image/png');
-          const sliceHeightMm = currentSliceHeight * mmPerPixel;
-
-          pdf.addImage(
-            sliceDataUrl,
-            'PNG',
-            margin,
-            margin,
-            printableWidth,
-            sliceHeightMm,
-            undefined,
-            'FAST'
-          );
-
-          renderedPixelsY = endY;
-          pageIndex++;
-        }
-      }
-
-      pdf.save(fileName);
     } catch (err) {
       console.error('Failed to export PDF:', err);
       alert('Unable to generate PDF automatically. You can use the Print button to Save as PDF.');
@@ -221,7 +89,7 @@ export default function InvoicePreviewModal({
             </p>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div className="preview-modal-actions">
             {isQuotation && onConvertToInvoice && invoice.status !== 'accepted' && (
               <button
                 className="btn btn-secondary btn-sm"
@@ -280,12 +148,13 @@ export default function InvoicePreviewModal({
           style={{
             padding: '16px',
             backgroundColor: '#f1f5f9',
-            overflowY: 'auto',
-            display: 'flex',
-            justifyContent: 'center'
+            overflowY: 'auto'
           }}
         >
-          <div className="document-preview-wrapper" style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
+          <div className="mobile-scroll-hint">
+            Swipe horizontally to inspect full A4 document · PDF downloads in full A4 layout
+          </div>
+          <div className="document-preview-wrapper">
             <InvoiceDocument
               id="billing-document-to-export"
               invoice={invoice}

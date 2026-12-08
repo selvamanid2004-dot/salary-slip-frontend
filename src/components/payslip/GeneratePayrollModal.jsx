@@ -281,7 +281,7 @@ export default function GeneratePayrollModal({
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', fontSize: '11px' }}>
+                <div className="payroll-mini-grid-3" style={{ fontSize: '11px' }}>
                   <div style={{ background: '#ffffff', padding: '5px 8px', borderRadius: '4px', border: '1px solid #e2e8f0' }}>
                     <span style={{ color: '#64748b' }}>Basic:</span> <strong>{formatCurrency(baseBasic)}</strong>
                   </div>
@@ -296,14 +296,7 @@ export default function GeneratePayrollModal({
             )}
 
             {/* 2. Select Payslip Month & Year */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: '12px',
-                marginBottom: '12px'
-              }}
-            >
+            <div className="payroll-mini-grid-2" style={{ marginBottom: '12px' }}>
               {/* Payslip Month */}
               <div className="form-group">
                 <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
@@ -365,7 +358,7 @@ export default function GeneratePayrollModal({
                 </span>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.2fr', gap: '10px', alignItems: 'flex-end' }}>
+              <div className="payroll-split-grid">
                 <div className="form-group" style={{ margin: 0 }}>
                   <label className="form-label" style={{ fontSize: '11px' }}>Total Month Days</label>
                   <input
@@ -437,7 +430,7 @@ export default function GeneratePayrollModal({
                   )}
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginBottom: '10px' }}>
+                <div className="payroll-mini-grid-3" style={{ marginBottom: '10px' }}>
                   <div style={{ background: '#ffffff', padding: '8px 10px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
                     <div style={{ fontSize: '10px', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>
                       Basic Salary

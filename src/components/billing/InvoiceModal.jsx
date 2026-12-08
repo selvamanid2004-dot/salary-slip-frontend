@@ -882,9 +882,8 @@ export default function InvoiceModal({
           <div className="modal-body" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
             {/* Top Selector: Document Type & Bill Type Bar */}
             <div
+              className="invoice-grid-2"
               style={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
                 gap: '16px',
                 padding: '16px',
                 backgroundColor: '#f8fafc',
@@ -898,7 +897,7 @@ export default function InvoiceModal({
                 <label className="form-label" style={{ fontWeight: 700, marginBottom: '6px' }}>
                   Document Type
                 </label>
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     className={`btn btn-sm ${docType === 'invoice' ? 'btn-primary' : 'btn-outline'}`}
@@ -1243,11 +1242,7 @@ export default function InvoiceModal({
                           }}
                         >
                           <div
-                            className="invoice-item-grid"
-                            style={{
-                              alignItems: 'start',
-                              gridTemplateColumns: isServiceSection ? '1.8fr 0.9fr 1.5fr 1.1fr 40px' : '1.6fr 0.8fr 0.7fr 0.95fr 0.95fr 40px'
-                            }}
+                            className={`invoice-item-grid ${isServiceSection ? 'is-service' : 'is-product'}`}
                           >
                             <div>
                               <label className="form-label" style={{ fontSize: '11px', marginBottom: '2px' }}>
@@ -1651,8 +1646,8 @@ export default function InvoiceModal({
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     {additionalChargesList.map((charge, idx) => (
-                      <div key={charge.id || idx} style={{ display: 'flex', gap: '8px', alignItems: 'end' }}>
-                        <div style={{ flex: 1 }}>
+                      <div key={charge.id || idx} className="invoice-additional-charge-row">
+                        <div style={{ flex: 1, minWidth: '150px' }}>
                           {idx === 0 && (
                             <label className="form-label" style={{ fontSize: '10.5px', marginBottom: '2px' }}>
                               Charge Name
@@ -1666,7 +1661,7 @@ export default function InvoiceModal({
                             onChange={(e) => handleAdditionalChargeChange(idx, 'label', e.target.value)}
                           />
                         </div>
-                        <div style={{ width: '120px' }}>
+                        <div className="invoice-additional-charge-amount">
                           {idx === 0 && (
                             <label className="form-label" style={{ fontSize: '10.5px', marginBottom: '2px' }}>
                               Amount (₹)
@@ -1820,7 +1815,7 @@ export default function InvoiceModal({
                     marginTop: '10px'
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                     <div>
                       <div style={{ fontSize: '14px', fontWeight: 800 }}>Grand Total (Editable):</div>
                       <div style={{ fontSize: '10.5px', color: '#94a3b8', marginTop: '2px' }}>

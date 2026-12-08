@@ -6,8 +6,7 @@
 import React, { useState } from 'react';
 import { X, Printer, Download, ExternalLink, Loader2 } from 'lucide-react';
 import PayslipDocument from './PayslipDocument';
-import html2canvas from 'html2canvas';
-import jsPDF from 'jspdf';
+import { exportElementToPdf } from '../../utils/pdfExport';
 import { getMonthName } from '../../utils/formatters';
 import { payrollService } from '../../services/payrollService';
 
@@ -33,27 +32,17 @@ export default function PayslipPreviewModal({ isOpen, onClose, payroll, employee
     }
   };
 
-  // Client-Side PDF Generation via html2canvas & jsPDF
+  // Client-Side PDF Generation via fixed-desktop off-screen clone (consistent on mobile & desktop)
   const handleDownloadPdf = async () => {
-    const element = document.getElementById('payslip-document-to-export');
-    if (!element) return;
-
     try {
       setIsExporting(true);
-      const canvas = await html2canvas(element, {
-        scale: 2,
-        useCORS: true,
-        logging: false,
-        backgroundColor: '#ffffff'
+      await exportElementToPdf({
+        elementId: 'payslip-document-to-export',
+        fileName,
+        desktopWidth: 800,
+        marginMm: 6,
+        singlePageOnly: true
       });
-
-      const imgData = canvas.toDataURL('image/png');
-      const pdf = new jsPDF('p', 'mm', 'a4');
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-
-      pdf.addImage(imgData, 'PNG', 0, 8, pdfWidth, pdfHeight);
-      pdf.save(fileName);
     } catch (err) {
       console.error('Failed to export PDF:', err);
       alert('Unable to generate PDF automatically. You can use the Print button to Save as PDF.');
@@ -82,6 +71,9 @@ export default function PayslipPreviewModal({ isOpen, onClose, payroll, employee
         </div>
 
         <div className="modal-body" style={{ backgroundColor: '#f1f5f9', padding: '16px' }}>
+          <div className="mobile-scroll-hint">
+            Swipe horizontally to inspect full A4 payslip · PDF downloads in full A4 layout
+          </div>
           <div className="document-preview-wrapper">
             <PayslipDocument payroll={payroll} employee={emp} company={company} />
           </div>
