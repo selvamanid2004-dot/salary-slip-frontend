@@ -15,7 +15,8 @@ import {
   X,
   User,
   Calendar,
-  Loader2
+  Loader2,
+  Building2
 } from 'lucide-react';
 
 export default function AnnualStatementModal({
@@ -24,10 +25,15 @@ export default function AnnualStatementModal({
   employees = [],
   preselectedEmployeeId = null,
   company = null,
+  companies = [],
   showToast
 }) {
+  const companyOptions = Array.isArray(companies) && companies.length > 0
+    ? companies
+    : (company ? [company] : []);
   const currentYear = new Date().getFullYear();
   const [selectedEmpId, setSelectedEmpId] = useState(preselectedEmployeeId || '');
+  const [selectedCompanyId, setSelectedCompanyId] = useState('');
   const [selectedYear, setSelectedYear] = useState(currentYear);
   const [statementData, setStatementData] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -48,12 +54,12 @@ export default function AnnualStatementModal({
   useEffect(() => {
     if (!isOpen || !selectedEmpId || !selectedYear) return;
     loadStatement();
-  }, [isOpen, selectedEmpId, selectedYear]);
+  }, [isOpen, selectedEmpId, selectedYear, selectedCompanyId]);
 
   const loadStatement = async () => {
     setLoading(true);
     try {
-      const data = await payrollService.getAnnualStatement(selectedEmpId, selectedYear);
+      const data = await payrollService.getAnnualStatement(selectedEmpId, selectedYear, selectedCompanyId || null);
       setStatementData(data);
     } catch (err) {
       console.error('Annual statement load error:', err);
@@ -207,6 +213,29 @@ export default function AnnualStatementModal({
               })}
             </select>
           </div>
+
+          {/* Select Company */}
+          {companyOptions.length > 0 && (
+            <div className="form-group" style={{ margin: 0 }}>
+              <label className="form-label" style={{ fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <Building2 size={12} color="var(--color-primary)" />
+                Company Profile
+              </label>
+              <select
+                className="form-select form-select-sm"
+                value={selectedCompanyId}
+                onChange={(e) => setSelectedCompanyId(e.target.value)}
+                style={{ height: '36px', fontSize: '13px' }}
+              >
+                <option value="">Auto (Linked Company)</option>
+                {companyOptions.map((c) => (
+                  <option key={c.id} value={String(c.id)}>
+                    {c.company_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Select Year */}
           <div className="form-group" style={{ margin: 0 }}>

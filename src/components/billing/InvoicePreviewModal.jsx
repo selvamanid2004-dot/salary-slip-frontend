@@ -14,6 +14,7 @@ export default function InvoicePreviewModal({
   onClose,
   invoice,
   company,
+  companies = [],
   onConvertToInvoice
 }) {
   const [isExporting, setIsExporting] = useState(false);
@@ -159,6 +160,7 @@ export default function InvoicePreviewModal({
               id="billing-document-to-export"
               invoice={invoice}
               company={company}
+              companies={companies}
             />
           </div>
         </div>

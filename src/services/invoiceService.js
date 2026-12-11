@@ -86,11 +86,12 @@ export const invoiceService = {
   /**
    * Fetch documents with optional filtering
    */
-  async getDocuments({ doc_type, bill_type, status, search } = {}) {
+  async getDocuments({ doc_type, bill_type, status, search, company_id } = {}) {
     const params = new URLSearchParams();
     if (doc_type && doc_type !== 'all') params.append('doc_type', doc_type);
     if (bill_type && bill_type !== 'all') params.append('bill_type', bill_type);
     if (status && status !== 'all') params.append('status', status);
+    if (company_id && company_id !== 'all') params.append('company_id', company_id);
     if (search) params.append('search', search);
 
     const query = params.toString() ? `?${params.toString()}` : '';

@@ -23,9 +23,16 @@ export default function RazorpayCheckoutModal({
   isOpen,
   onClose,
   company,
+  companies = [],
   onSuccess,
   showToast
 }) {
+  const companyOptions = Array.isArray(companies) && companies.length > 0
+    ? companies
+    : (company ? [company] : []);
+  const defaultCompanyObj = companyOptions.find(c => Number(c.is_default) === 1) || companyOptions[0] || company || null;
+
+  const [selectedCompanyId, setSelectedCompanyId] = useState('');
   const [config, setConfig] = useState({ isConfigured: false, webhookConfigured: false, keyId: '' });
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -52,6 +59,7 @@ export default function RazorpayCheckoutModal({
 
   useEffect(() => {
     if (isOpen) {
+      setSelectedCompanyId(defaultCompanyObj?.id ? String(defaultCompanyObj.id) : '');
       loadConfig();
     }
   }, [isOpen]);
@@ -71,6 +79,8 @@ export default function RazorpayCheckoutModal({
   };
 
   if (!isOpen) return null;
+
+  const activeCompany = companyOptions.find(c => Number(c.id) === Number(selectedCompanyId)) || defaultCompanyObj;
 
   const handlePresetChange = (e) => {
     const val = e.target.value;
@@ -138,7 +148,8 @@ export default function RazorpayCheckoutModal({
         serviceTitle: formData.serviceTitle,
         serviceDescription: formData.serviceDescription,
         sacCode: formData.sacCode,
-        isGst: isGst
+        isGst: isGst,
+        companyId: activeCompany?.id || undefined
       });
 
       if (!orderRes.success) {
@@ -152,9 +163,9 @@ export default function RazorpayCheckoutModal({
         key: keyId || config.keyId,
         amount: Math.round(amountVal * 100),
         currency: 'INR',
-        name: company?.company_name || 'IT Services',
+        name: activeCompany?.company_name || 'IT Services',
         description: formData.serviceTitle,
-        image: company?.logo_url || undefined,
+        image: activeCompany?.logo_url || undefined,
         order_id: orderId,
         prefill: {
           name: formData.clientName,
@@ -178,6 +189,7 @@ export default function RazorpayCheckoutModal({
               razorpay_signature: response.razorpay_signature,
               amount: amountVal,
               billType: formData.billType,
+              companyId: activeCompany?.id || undefined,
               customerData: {
                 clientName: formData.clientName,
                 clientCompany: formData.clientCompany,
@@ -252,7 +264,8 @@ export default function RazorpayCheckoutModal({
         serviceTitle: formData.serviceTitle,
         serviceDescription: formData.serviceDescription,
         sacCode: formData.sacCode,
-        isGst
+        isGst,
+        companyId: activeCompany?.id || undefined
       });
       if (res.success && res.data?.shortUrl) {
         setGeneratedLink(res.data);
@@ -349,6 +362,23 @@ export default function RazorpayCheckoutModal({
                     </div>
                   )}
                 </div>
+              </div>
+            )}
+
+            {companyOptions.length > 0 && (
+              <div className="form-group" style={{ marginBottom: '16px' }}>
+                <label className="form-label">Issuing Company</label>
+                <select
+                  className="form-select"
+                  value={selectedCompanyId || (activeCompany?.id ? String(activeCompany.id) : '')}
+                  onChange={(e) => setSelectedCompanyId(e.target.value)}
+                >
+                  {companyOptions.map((c) => (
+                    <option key={c.id} value={String(c.id)}>
+                      {c.company_name}{Number(c.is_default) === 1 ? ' (Default)' : ''}
+                    </option>
+                  ))}
+                </select>
               </div>
             )}
 

@@ -20,7 +20,8 @@ import {
   Calendar,
   Clock,
   IndianRupee,
-  Loader2
+  Loader2,
+  Building2
 } from 'lucide-react';
 import { payrollService } from '../../services/payrollService';
 import { formatCurrency, getMonthName } from '../../utils/formatters';
@@ -29,10 +30,18 @@ export default function BulkPayrollModal({
   isOpen,
   onClose,
   employees = [],
+  companies = [],
+  company,
   onBulkGenerated,
   showToast
 }) {
+  const companyOptions = Array.isArray(companies) && companies.length > 0
+    ? companies
+    : (company ? [company] : []);
+  const defaultCompanyObj = companyOptions.find(c => Number(c.is_default) === 1) || companyOptions[0] || company || null;
+
   const currentDate = new Date();
+  const [selectedCompanyId, setSelectedCompanyId] = useState('');
   const [selectedMonth, setSelectedMonth] = useState(currentDate.getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(currentDate.getFullYear());
   const [defaultDays, setDefaultDays] = useState(30);
@@ -40,9 +49,13 @@ export default function BulkPayrollModal({
   const [customDays, setCustomDays] = useState({});
   const [loading, setLoading] = useState(false);
 
-  // Initialize selected employees and custom days when modal opens
+  // Initialize selected employees, company, and custom days when modal opens
   useEffect(() => {
     if (!isOpen) return;
+
+    if (defaultCompanyObj?.id) {
+      setSelectedCompanyId(String(defaultCompanyObj.id));
+    }
 
     const activeEmps = employees.filter(e => (e.status || 'Active') === 'Active');
     const ids = activeEmps.map(e => e.id);
@@ -118,6 +131,7 @@ export default function BulkPayrollModal({
     try {
       setLoading(true);
       const payload = {
+        company_id: selectedCompanyId || defaultCompanyObj?.id || undefined,
         month: Number(selectedMonth),
         year: Number(selectedYear),
         default_salary_days: Number(defaultDays) || 30,
@@ -190,6 +204,42 @@ export default function BulkPayrollModal({
               minHeight: 0
             }}
           >
+            {/* Company Selection Bar */}
+            {companyOptions.length > 0 && (
+              <div
+                style={{
+                  backgroundColor: '#eff6ff',
+                  border: '1px solid #bfdbfe',
+                  padding: '10px 14px',
+                  borderRadius: '8px',
+                  marginBottom: '14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '10px'
+                }}
+              >
+                <label className="form-label" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 700, color: '#1e3a8a' }}>
+                  <Building2 size={15} color="#2563eb" />
+                  Issuing Company <span className="req">*</span>
+                </label>
+                <select
+                  className="form-select"
+                  style={{ flex: '1 1 260px', maxWidth: '420px' }}
+                  value={selectedCompanyId || (defaultCompanyObj?.id ? String(defaultCompanyObj.id) : '')}
+                  onChange={(e) => setSelectedCompanyId(e.target.value)}
+                  required
+                >
+                  {companyOptions.map((c) => (
+                    <option key={c.id} value={String(c.id)}>
+                      {c.company_name}{Number(c.is_default) === 1 ? ' (Default)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             {/* Top Config Controls Bar */}
             <div
               className="bulk-config-grid"

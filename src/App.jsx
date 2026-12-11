@@ -43,6 +43,7 @@ export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [dbStatus, setDbStatus] = useState(null);
+  const [companies, setCompanies] = useState([]);
   const [company, setCompany] = useState(null);
   const [employees, setEmployees] = useState([]);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
@@ -139,8 +140,9 @@ export default function App() {
 
   const loadInitialData = async () => {
     try {
-      const [health, comp, emps] = await Promise.all([
+      const [health, compListRes, singleCompRes, emps] = await Promise.all([
         checkServerHealth().catch(() => null),
+        companyService.getCompanies().catch(() => null),
         companyService.getCompany().catch(() => null),
         employeeService.getEmployees().catch(() => [])
       ]);
@@ -158,7 +160,13 @@ export default function App() {
           }, 3500);
         }
       }
-      if (comp) setCompany(comp);
+
+      const resolvedList = Array.isArray(compListRes) && compListRes.length > 0
+        ? compListRes
+        : (singleCompRes ? [singleCompRes] : []);
+      const defaultComp = resolvedList.find(c => Number(c.is_default) === 1) || resolvedList[0] || singleCompRes || null;
+      setCompanies(resolvedList);
+      if (defaultComp) setCompany(defaultComp);
       if (emps) setEmployees(emps);
     } catch (err) {
       console.error('Initial loading error:', err);
@@ -378,6 +386,7 @@ export default function App() {
           {currentTab === 'payroll' && (
             <Payroll
               employees={employees}
+              companies={companies}
               onOpenGenerateModal={() => handleOpenGenerateModal(null)}
               onOpenBulkModal={() => setIsBulkModalOpen(true)}
               onOpenAnnualStatement={handleOpenAnnualStatement}
@@ -390,6 +399,7 @@ export default function App() {
           {currentTab === 'billing' && (
             <Billing
               company={company}
+              companies={companies}
               showToast={showToast}
               onOpenPreview={handleOpenPreviewInvoice}
               onOpenCreateModal={handleOpenCreateInvoice}
@@ -408,7 +418,10 @@ export default function App() {
           {currentTab === 'settings' && (
             <Settings
               showToast={showToast}
-              onCompanyUpdated={(updated) => setCompany(updated)}
+              onCompanyUpdated={(updatedDefault, allList) => {
+                if (Array.isArray(allList)) setCompanies(allList);
+                if (updatedDefault) setCompany(updatedDefault);
+              }}
             />
           )}
 
@@ -435,6 +448,8 @@ export default function App() {
         isOpen={isGenerateModalOpen}
         onClose={() => setIsGenerateModalOpen(false)}
         employees={employees}
+        companies={companies}
+        company={company}
         preselectedEmployee={selectedEmpForGeneration}
         onGenerated={(newSlip) => {
           triggerRefresh();
@@ -451,6 +466,8 @@ export default function App() {
         isOpen={isBulkModalOpen}
         onClose={() => setIsBulkModalOpen(false)}
         employees={employees}
+        companies={companies}
+        company={company}
         onBulkGenerated={() => {
           triggerRefresh();
         }}
@@ -463,6 +480,7 @@ export default function App() {
         onClose={() => setIsPreviewModalOpen(false)}
         payroll={previewingSlip}
         company={company}
+        companies={companies}
       />
 
       {/* 7. 12-Month Annual Salary Statement Modal */}
@@ -472,6 +490,7 @@ export default function App() {
         employees={employees}
         preselectedEmployeeId={selectedEmpForAnnual}
         company={company}
+        companies={companies}
         showToast={showToast}
       />
 
@@ -482,6 +501,7 @@ export default function App() {
         editingInvoice={editingInvoice}
         initialDocType={initialInvoiceDocType}
         company={company}
+        companies={companies}
         onSaved={triggerRefresh}
         showToast={showToast}
       />
@@ -492,6 +512,7 @@ export default function App() {
         onClose={() => setIsInvoicePreviewOpen(false)}
         invoice={previewingInvoice}
         company={company}
+        companies={companies}
         onConvertToInvoice={handleConvertQuotationInPreview}
       />
 

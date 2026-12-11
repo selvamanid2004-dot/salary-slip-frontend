@@ -45,9 +45,16 @@ export default function InvoiceModal({
   editingInvoice,
   initialDocType = 'invoice',
   company,
+  companies = [],
   onSaved,
   showToast
 }) {
+  const companyOptions = Array.isArray(companies) && companies.length > 0
+    ? companies
+    : (company ? [company] : []);
+  const defaultCompanyObj = companyOptions.find(c => Number(c.is_default) === 1) || companyOptions[0] || company || null;
+
+  const [selectedCompanyId, setSelectedCompanyId] = useState('');
   const [docType, setDocType] = useState(initialDocType);
   const [billType, setBillType] = useState('gst');
   const [docNumber, setDocNumber] = useState('');
@@ -123,6 +130,22 @@ export default function InvoiceModal({
   const [termsList, setTermsList] = useState(['']);
 
   const [saving, setSaving] = useState(false);
+
+  const selectedCompanyObj = companyOptions.find(c => Number(c.id) === Number(selectedCompanyId))
+    || defaultCompanyObj;
+
+  const handleCompanyChange = (newCompanyId) => {
+    setSelectedCompanyId(newCompanyId);
+    const chosen = companyOptions.find(c => Number(c.id) === Number(newCompanyId));
+    if (chosen) {
+      setBankName(chosen.bank_name || '');
+      setBankAccount(chosen.bank_account_no || '');
+      setBankIfsc(chosen.bank_ifsc_code || '');
+      setBankBranch(chosen.bank_branch || '');
+      setBankHolder(chosen.bank_account_holder || chosen.company_name || '');
+      setBankUpi(chosen.bank_upi_id || '');
+    }
+  };
 
   // Fetch next available sequential number starting from 001 (AP/YYYY-YYYY/001 Indian FY)
   const fetchNextDocumentNumber = async (targetDocType, targetIssueDate) => {
@@ -314,18 +337,27 @@ export default function InvoiceModal({
       setTargetGrandTotal('');
       baselineItemsRef.current = null;
 
-      setBankName(editingInvoice.bank_name || company?.bank_name || '');
-      setBankAccount(editingInvoice.bank_account_no || company?.bank_account_no || '');
-      setBankIfsc(editingInvoice.bank_ifsc || company?.bank_ifsc_code || '');
-      setBankBranch(editingInvoice.bank_branch || company?.bank_branch || '');
-      setBankHolder(editingInvoice.bank_account_holder || company?.bank_account_holder || company?.company_name || '');
-      setBankUpi(editingInvoice.bank_upi_id || company?.bank_upi_id || '');
+      const matchedComp = (editingInvoice.company_id
+        ? companyOptions.find(c => Number(c.id) === Number(editingInvoice.company_id))
+        : null) || (editingInvoice.company_name
+        ? companyOptions.find(c => String(c.company_name || '').trim().toLowerCase() === String(editingInvoice.company_name || '').trim().toLowerCase())
+        : null) || defaultCompanyObj;
+
+      setSelectedCompanyId(matchedComp?.id ? String(matchedComp.id) : (editingInvoice.company_id ? String(editingInvoice.company_id) : ''));
+
+      setBankName(editingInvoice.bank_name || matchedComp?.bank_name || '');
+      setBankAccount(editingInvoice.bank_account_no || matchedComp?.bank_account_no || '');
+      setBankIfsc(editingInvoice.bank_ifsc || matchedComp?.bank_ifsc_code || '');
+      setBankBranch(editingInvoice.bank_branch || matchedComp?.bank_branch || '');
+      setBankHolder(editingInvoice.bank_account_holder || matchedComp?.bank_account_holder || matchedComp?.company_name || '');
+      setBankUpi(editingInvoice.bank_upi_id || matchedComp?.bank_upi_id || '');
       setNotes(editingInvoice.notes || '');
       setTermsList(parseTermsList(editingInvoice.terms));
     } else {
       // New document
       const currentDocType = initialDocType || 'invoice';
       const todayDate = new Date().toISOString().split('T')[0];
+      setSelectedCompanyId(defaultCompanyObj?.id ? String(defaultCompanyObj.id) : '');
       setDocType(currentDocType);
       setBillType('gst');
       setIssueDate(todayDate);
@@ -355,13 +387,13 @@ export default function InvoiceModal({
       setTargetGrandTotal('');
       baselineItemsRef.current = null;
 
-      // Company defaults
-      setBankName(company?.bank_name || '');
-      setBankAccount(company?.bank_account_no || '');
-      setBankIfsc(company?.bank_ifsc_code || '');
-      setBankBranch(company?.bank_branch || '');
-      setBankHolder(company?.bank_account_holder || company?.company_name || '');
-      setBankUpi(company?.bank_upi_id || '');
+      // Selected Company defaults
+      setBankName(defaultCompanyObj?.bank_name || '');
+      setBankAccount(defaultCompanyObj?.bank_account_no || '');
+      setBankIfsc(defaultCompanyObj?.bank_ifsc_code || '');
+      setBankBranch(defaultCompanyObj?.bank_branch || '');
+      setBankHolder(defaultCompanyObj?.bank_account_holder || defaultCompanyObj?.company_name || '');
+      setBankUpi(defaultCompanyObj?.bank_upi_id || '');
       setNotes(currentDocType === 'quotation' ? 'Quotation valid for 30 calendar days from issue date.' : '');
       setTermsList(['']);
 
@@ -789,7 +821,24 @@ export default function InvoiceModal({
     try {
       setSaving(true);
 
+      const companySnapshotFields = selectedCompanyObj ? {
+        company_id: selectedCompanyObj.id,
+        company_name: selectedCompanyObj.company_name || '',
+        company_tagline: selectedCompanyObj.tagline || '',
+        company_address: selectedCompanyObj.registered_address || selectedCompanyObj.address || '',
+        company_registered_address: selectedCompanyObj.registered_address || selectedCompanyObj.address || '',
+        company_corporate_address: selectedCompanyObj.corporate_address || '',
+        company_phone: selectedCompanyObj.phone || selectedCompanyObj.mobile_number || '',
+        company_email: selectedCompanyObj.email || '',
+        company_gstin: selectedCompanyObj.gst_number || '',
+        company_logo: selectedCompanyObj.logo_url || '',
+        company_stamp: selectedCompanyObj.stamp_url || '',
+        company_signature: selectedCompanyObj.signature_url || '',
+        currency_symbol: selectedCompanyObj.currency_symbol || '₹'
+      } : {};
+
       const payload = {
+        ...companySnapshotFields,
         doc_type: docType,
         bill_type: billType,
         doc_number: docNumber,
@@ -954,6 +1003,85 @@ export default function InvoiceModal({
                 </div>
               </div>
             </div>
+
+            {/* Issuing Company Selector */}
+            {companyOptions.length > 0 && (
+              <div
+                style={{
+                  padding: '14px 16px',
+                  backgroundColor: '#f8fafc',
+                  borderRadius: '8px',
+                  border: '1px solid var(--border-light)',
+                  marginBottom: '20px',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))',
+                  gap: '14px',
+                  alignItems: 'center'
+                }}
+              >
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label" style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Building size={14} style={{ color: 'var(--color-primary)' }} />
+                    Issuing Company <span className="req">*</span>
+                  </label>
+                  <select
+                    className="form-select"
+                    value={selectedCompanyId || (selectedCompanyObj?.id ? String(selectedCompanyObj.id) : '')}
+                    onChange={(e) => handleCompanyChange(e.target.value)}
+                    required
+                  >
+                    {companyOptions.map((c) => (
+                      <option key={c.id} value={String(c.id)}>
+                        {c.company_name}
+                        {Number(c.is_default) === 1 ? ' (Default)' : ''}
+                        {c.gst_number ? ` — GSTIN: ${c.gst_number}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {selectedCompanyObj && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '12px',
+                      padding: '10px 12px',
+                      backgroundColor: '#ffffff',
+                      border: '1px solid var(--border-color)',
+                      borderRadius: '8px'
+                    }}
+                  >
+                    {selectedCompanyObj.logo_url ? (
+                      <img
+                        src={selectedCompanyObj.logo_url}
+                        alt={selectedCompanyObj.company_name}
+                        style={{ maxHeight: '38px', maxWidth: '72px', objectFit: 'contain', flexShrink: 0 }}
+                      />
+                    ) : (
+                      <div style={{ width: '36px', height: '36px', borderRadius: '6px', backgroundColor: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-primary)', flexShrink: 0 }}>
+                        <Building size={18} />
+                      </div>
+                    )}
+                    <div style={{ fontSize: '11.5px', lineHeight: 1.4, minWidth: 0 }}>
+                      <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>
+                        {selectedCompanyObj.company_name}
+                      </div>
+                      <div style={{ color: 'var(--text-secondary)', wordBreak: 'break-word' }}>
+                        {selectedCompanyObj.registered_address || selectedCompanyObj.address || 'No address set'}
+                      </div>
+                      {(selectedCompanyObj.gst_number || selectedCompanyObj.phone || selectedCompanyObj.mobile_number) && (
+                        <div style={{ color: 'var(--text-muted)', marginTop: '2px' }}>
+                          {selectedCompanyObj.gst_number ? `GSTIN: ${selectedCompanyObj.gst_number}` : ''}
+                          {selectedCompanyObj.gst_number && (selectedCompanyObj.phone || selectedCompanyObj.mobile_number) ? ' • ' : ''}
+                          {selectedCompanyObj.phone || selectedCompanyObj.mobile_number || ''}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Document Metadata Row */}
             <div className="invoice-grid-3" style={{ marginBottom: '20px' }}>

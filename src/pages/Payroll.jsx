@@ -20,13 +20,15 @@ import {
   RotateCcw,
   UserCheck,
   Download,
-  Users
+  Users,
+  Building2
 } from 'lucide-react';
 import { payrollService } from '../services/payrollService';
 import { formatCurrency, getMonthName } from '../utils/formatters';
 
 export default function Payroll({
   employees = [],
+  companies = [],
   onOpenGenerateModal,
   onOpenBulkModal,
   onOpenAnnualStatement,
@@ -36,6 +38,7 @@ export default function Payroll({
 }) {
   const currentDate = new Date();
   const [selectedEmployee, setSelectedEmployee] = useState('');
+  const [selectedCompany, setSelectedCompany] = useState('');
   const [selectedMonth, setSelectedMonth] = useState('');
   const [selectedYear, setSelectedYear] = useState(String(currentDate.getFullYear()));
   const [searchTerm, setSearchTerm] = useState('');
@@ -45,7 +48,7 @@ export default function Payroll({
 
   useEffect(() => {
     loadPayrollData();
-  }, [selectedEmployee, selectedMonth, selectedYear, refreshTrigger]);
+  }, [selectedEmployee, selectedCompany, selectedMonth, selectedYear, refreshTrigger]);
 
   const loadPayrollData = async () => {
     try {
@@ -53,12 +56,14 @@ export default function Payroll({
       const [list, sum] = await Promise.all([
         payrollService.getPayrolls({
           employee_id: selectedEmployee || undefined,
+          company_id: selectedCompany || undefined,
           month: selectedMonth || undefined,
           year: selectedYear || undefined
         }),
         payrollService.getSummary({
           month: selectedMonth || undefined,
-          year: selectedYear || undefined
+          year: selectedYear || undefined,
+          company_id: selectedCompany || undefined
         })
       ]);
 
@@ -73,6 +78,7 @@ export default function Payroll({
 
   const handleResetFilters = () => {
     setSelectedEmployee('');
+    setSelectedCompany('');
     setSelectedMonth('');
     setSelectedYear(String(currentDate.getFullYear()));
     setSearchTerm('');
@@ -152,6 +158,26 @@ export default function Payroll({
                   <option value="2028">2028</option>
                 </select>
               </div>
+
+              {/* Filter By Company */}
+              {companies.length > 1 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flex: '1 1 170px', minWidth: '150px' }}>
+                  <Building2 size={16} color="var(--color-primary)" style={{ flexShrink: 0 }} />
+                  <select
+                    className="form-select"
+                    value={selectedCompany}
+                    onChange={(e) => setSelectedCompany(e.target.value)}
+                    style={{ width: '100%' }}
+                  >
+                    <option value="">All Companies</option>
+                    {companies.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.company_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {/* Quick Search Input */}
               <div style={{ position: 'relative', minWidth: 'min(100%, 200px)', flex: '2 1 220px' }}>
@@ -351,6 +377,11 @@ export default function Payroll({
                           <Calendar size={14} />
                           {getMonthName(slip.month)} {slip.year}
                         </div>
+                        {slip.company_name && (
+                          <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                            {slip.company_name}
+                          </div>
+                        )}
                       </td>
 
                       {/* Employee Details (Name, Code, Department, Role) */}

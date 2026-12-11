@@ -9,12 +9,13 @@ export const payrollService = {
   /**
    * Fetch salary slips with optional month, year, or employee filters
    */
-  async getPayrolls({ month, year, employee_id, status } = {}) {
+  async getPayrolls({ month, year, employee_id, status, company_id } = {}) {
     const params = new URLSearchParams();
     if (month) params.append('month', month);
     if (year) params.append('year', year);
     if (employee_id) params.append('employee_id', employee_id);
     if (status) params.append('status', status);
+    if (company_id && company_id !== 'all') params.append('company_id', company_id);
 
     const query = params.toString() ? `?${params.toString()}` : '';
     const res = await apiRequest(`/payroll${query}`);
@@ -32,10 +33,11 @@ export const payrollService = {
   /**
    * Fetch payroll summary metrics
    */
-  async getSummary({ month, year } = {}) {
+  async getSummary({ month, year, company_id } = {}) {
     const params = new URLSearchParams();
     if (month) params.append('month', month);
     if (year) params.append('year', year);
+    if (company_id && company_id !== 'all') params.append('company_id', company_id);
 
     const query = params.toString() ? `?${params.toString()}` : '';
     const res = await apiRequest(`/payroll/summary/stats${query}`);
@@ -112,8 +114,10 @@ export const payrollService = {
   /**
    * Fetch 12-month annual salary statement for an employee
    */
-  async getAnnualStatement(employeeId, year) {
-    const res = await apiRequest(`/payroll/annual-statement?employee_id=${employeeId}&year=${year}`);
+  async getAnnualStatement(employeeId, year, companyId = null) {
+    const params = new URLSearchParams({ employee_id: employeeId, year });
+    if (companyId) params.append('company_id', companyId);
+    const res = await apiRequest(`/payroll/annual-statement?${params.toString()}`);
     return res.data;
   }
 };

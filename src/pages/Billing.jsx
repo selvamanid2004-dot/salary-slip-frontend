@@ -30,6 +30,7 @@ import RazorpayCheckoutModal from '../components/billing/RazorpayCheckoutModal';
 
 export default function Billing({
   company,
+  companies = [],
   showToast,
   onOpenPreview,
   onOpenCreateModal,
@@ -42,6 +43,7 @@ export default function Billing({
   const [docTypeFilter, setDocTypeFilter] = useState('all'); // all, quotation, invoice
   const [billTypeFilter, setBillTypeFilter] = useState('all'); // all, gst, non_gst
   const [statusFilter, setStatusFilter] = useState('all');
+  const [companyFilter, setCompanyFilter] = useState('all');
   const [isRazorpayModalOpen, setIsRazorpayModalOpen] = useState(false);
 
   useEffect(() => {
@@ -49,7 +51,7 @@ export default function Billing({
       loadDocuments();
     }, search ? 200 : 0);
     return () => clearTimeout(timer);
-  }, [refreshTrigger, docTypeFilter, billTypeFilter, statusFilter, search]);
+  }, [refreshTrigger, docTypeFilter, billTypeFilter, statusFilter, companyFilter, search]);
 
   const loadDocuments = async () => {
     try {
@@ -58,6 +60,7 @@ export default function Billing({
         doc_type: docTypeFilter,
         bill_type: billTypeFilter,
         status: statusFilter,
+        company_id: companyFilter,
         search
       });
       setDocuments(sortDocumentsByNumberAsc(data || []));
@@ -311,6 +314,23 @@ export default function Billing({
                 <option value="cancelled">Cancelled</option>
               </select>
 
+              {companies.length > 1 && (
+                <select
+                  className="form-control form-control-sm"
+                  style={{ width: 'auto', minWidth: '150px' }}
+                  value={companyFilter}
+                  onChange={(e) => setCompanyFilter(e.target.value)}
+                  title="Filter by Company"
+                >
+                  <option value="all">All Companies</option>
+                  {companies.map((c) => (
+                    <option key={c.id} value={String(c.id)}>
+                      {c.company_name}
+                    </option>
+                  ))}
+                </select>
+              )}
+
               <button
                 className="icon-btn"
                 onClick={loadDocuments}
@@ -398,12 +418,17 @@ export default function Billing({
                       {/* Doc # */}
                       <td>
                         <span
-                          style={{ fontWeight: 700, color: 'var(--color-primary)', cursor: 'pointer' }}
+                          style={{ fontWeight: 700, color: 'var(--color-primary)', cursor: 'pointer', display: 'block' }}
                           onClick={() => onOpenPreview && onOpenPreview(doc)}
                           title="Click to preview"
                         >
                           {doc.doc_number}
                         </span>
+                        {doc.company_name && (
+                          <span style={{ fontSize: '10.5px', color: 'var(--text-secondary)', display: 'inline-block', marginTop: '2px' }}>
+                            {doc.company_name}
+                          </span>
+                        )}
                       </td>
 
                       {/* Doc Type Badge */}
@@ -577,6 +602,7 @@ export default function Billing({
         isOpen={isRazorpayModalOpen}
         onClose={() => setIsRazorpayModalOpen(false)}
         company={company}
+        companies={companies}
         showToast={showToast}
         onSuccess={(generatedInvoice) => {
           loadDocuments();

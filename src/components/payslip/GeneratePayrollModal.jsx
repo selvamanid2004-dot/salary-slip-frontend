@@ -14,7 +14,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { X, Calculator, CheckCircle, UserCheck, Calendar, Clock } from 'lucide-react';
+import { X, Calculator, CheckCircle, UserCheck, Calendar, Clock, Building2 } from 'lucide-react';
 import { payrollService } from '../../services/payrollService';
 import { formatCurrency, getMonthName } from '../../utils/formatters';
 
@@ -22,10 +22,17 @@ export default function GeneratePayrollModal({
   isOpen,
   onClose,
   employees,
+  companies = [],
+  company,
   preselectedEmployee,
   onGenerated,
   showToast
 }) {
+  const companyOptions = Array.isArray(companies) && companies.length > 0
+    ? companies
+    : (company ? [company] : []);
+  const defaultCompanyObj = companyOptions.find(c => Number(c.is_default) === 1) || companyOptions[0] || company || null;
+
   const currentDate = new Date();
   const currentMonth = currentDate.getMonth() + 1;
   const currentYear = currentDate.getFullYear();
@@ -33,6 +40,7 @@ export default function GeneratePayrollModal({
   const initialDaysInMonth = new Date(currentYear, currentMonth, 0).getDate();
   const [leaveDays, setLeaveDays] = useState(0);
   const [monthDays, setMonthDays] = useState(initialDaysInMonth);
+  const [selectedCompanyId, setSelectedCompanyId] = useState('');
 
   const [formData, setFormData] = useState({
     employee_id: '',
@@ -77,9 +85,13 @@ export default function GeneratePayrollModal({
     setFormData(prev => ({ ...prev, salary_days: computed, total_days: mDays }));
   };
 
-  // Sync preselected employee or initialize with first employee
+  // Sync preselected employee & default company when modal opens
   useEffect(() => {
     if (!isOpen) return;
+
+    if (defaultCompanyObj?.id) {
+      setSelectedCompanyId(String(defaultCompanyObj.id));
+    }
 
     if (preselectedEmployee?.id) {
       setFormData(prev => ({ ...prev, employee_id: preselectedEmployee.id }));
@@ -109,6 +121,7 @@ export default function GeneratePayrollModal({
         const days = Number(formData.salary_days) || 0;
         const payload = {
           ...formData,
+          company_id: selectedCompanyId || defaultCompanyObj?.id || undefined,
           working_days: days,
           days_worked: days,
           total_days: Number(formData.total_days) || 30
@@ -123,7 +136,7 @@ export default function GeneratePayrollModal({
     }, 150);
 
     return () => clearTimeout(timer);
-  }, [formData.employee_id, formData.month, formData.year, formData.salary_days, isOpen]);
+  }, [formData.employee_id, formData.month, formData.year, formData.salary_days, selectedCompanyId, isOpen]);
 
   if (!isOpen) return null;
 
@@ -164,6 +177,7 @@ export default function GeneratePayrollModal({
       setLoading(true);
       const payload = {
         employee_id: formData.employee_id,
+        company_id: selectedCompanyId || defaultCompanyObj?.id || undefined,
         month: Number(formData.month),
         year: Number(formData.year),
         working_days: enteredSalaryDays,
@@ -235,6 +249,58 @@ export default function GeneratePayrollModal({
               minHeight: 0
             }}
           >
+            {/* 0. Company Selection */}
+            {companyOptions.length > 0 && (() => {
+              const activeComp = companyOptions.find(c => Number(c.id) === Number(selectedCompanyId)) || defaultCompanyObj;
+              return (
+                <div
+                  style={{
+                    backgroundColor: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '8px',
+                    padding: '10px 14px',
+                    marginBottom: '14px'
+                  }}
+                >
+                  <div className="form-group" style={{ marginBottom: activeComp ? '8px' : 0 }}>
+                    <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <Building2 size={14} color="var(--color-primary)" />
+                      Select Company <span className="req">*</span>
+                    </label>
+                    <select
+                      className="form-select"
+                      value={selectedCompanyId || (activeComp?.id ? String(activeComp.id) : '')}
+                      onChange={(e) => setSelectedCompanyId(e.target.value)}
+                      required
+                    >
+                      {companyOptions.map((c) => (
+                        <option key={c.id} value={String(c.id)}>
+                          {c.company_name}{Number(c.is_default) === 1 ? ' (Default)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {activeComp && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '11.5px', color: 'var(--text-secondary)' }}>
+                      {activeComp.logo_url && (
+                        <img
+                          src={activeComp.logo_url}
+                          alt={activeComp.company_name}
+                          style={{ maxHeight: '28px', maxWidth: '64px', objectFit: 'contain', flexShrink: 0 }}
+                        />
+                      )}
+                      <div style={{ minWidth: 0 }}>
+                        <strong style={{ color: 'var(--text-main)' }}>{activeComp.company_name}</strong>
+                        {(activeComp.registered_address || activeComp.address) && (
+                          <span> · {activeComp.registered_address || activeComp.address}</span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {/* 1. Select the Employee */}
             <div className="form-group" style={{ marginBottom: '14px' }}>
               <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>

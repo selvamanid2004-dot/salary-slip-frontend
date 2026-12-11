@@ -10,7 +10,7 @@ import { exportElementToPdf } from '../../utils/pdfExport';
 import { getMonthName } from '../../utils/formatters';
 import { payrollService } from '../../services/payrollService';
 
-export default function PayslipPreviewModal({ isOpen, onClose, payroll, employee, company }) {
+export default function PayslipPreviewModal({ isOpen, onClose, payroll, employee, company, companies = [] }) {
   const [isExporting, setIsExporting] = useState(false);
 
   if (!isOpen || !payroll) return null;
@@ -75,7 +75,7 @@ export default function PayslipPreviewModal({ isOpen, onClose, payroll, employee
             Swipe horizontally to inspect full A4 payslip · PDF downloads in full A4 layout
           </div>
           <div className="document-preview-wrapper">
-            <PayslipDocument payroll={payroll} employee={emp} company={company} />
+            <PayslipDocument payroll={payroll} employee={emp} company={company} companies={companies} />
           </div>
         </div>
 

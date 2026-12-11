@@ -5,9 +5,79 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Building2, Save, Upload, X, Image as ImageIcon, Database, RefreshCw, CreditCard, Stamp, PenTool } from 'lucide-react';
+import {
+  Building2,
+  Save,
+  Upload,
+  X,
+  Image as ImageIcon,
+  Database,
+  RefreshCw,
+  CreditCard,
+  Stamp,
+  PenTool,
+  Plus,
+  Trash2,
+  Star,
+  CheckCircle2,
+  Edit3
+} from 'lucide-react';
 import { companyService } from '../services/companyService';
 import { checkServerHealth } from '../services/api';
+
+const EMPTY_FORM_STATE = {
+  id: null,
+  company_name: '',
+  tagline: '',
+  registered_address: '',
+  corporate_address: '',
+  address: '',
+  address_line1: '',
+  mobile_number: '',
+  phone: '',
+  email: '',
+  website: '',
+  gst_number: '',
+  logo_url: '',
+  stamp_url: '',
+  signature_url: '',
+  bank_name: '',
+  bank_account_no: '',
+  bank_ifsc_code: '',
+  bank_branch: '',
+  bank_account_holder: '',
+  bank_upi_id: '',
+  is_default: false
+};
+
+function mapCompanyToForm(company) {
+  if (!company) return { ...EMPTY_FORM_STATE };
+  const regAddr = company.registered_address || company.address || company.address_line1 || '';
+  return {
+    id: company.id || null,
+    company_name: company.company_name || '',
+    tagline: company.tagline || '',
+    registered_address: regAddr,
+    corporate_address: company.corporate_address || '',
+    address: regAddr,
+    address_line1: regAddr,
+    mobile_number: company.mobile_number || company.phone || '',
+    phone: company.phone || company.mobile_number || '',
+    email: company.email || '',
+    website: company.website || '',
+    gst_number: company.gst_number || '',
+    logo_url: company.logo_url || '',
+    stamp_url: company.stamp_url || '',
+    signature_url: company.signature_url || '',
+    bank_name: company.bank_name || '',
+    bank_account_no: company.bank_account_no || '',
+    bank_ifsc_code: company.bank_ifsc_code || '',
+    bank_branch: company.bank_branch || '',
+    bank_account_holder: company.bank_account_holder || company.company_name || '',
+    bank_upi_id: company.bank_upi_id || '',
+    is_default: Number(company.is_default) === 1 || company.is_default === true
+  };
+}
 
 const BRANDING_MEDIA_FIELDS = [
   {
@@ -37,29 +107,13 @@ const BRANDING_MEDIA_FIELDS = [
 ];
 
 export default function Settings({ showToast, onCompanyUpdated }) {
-  const [formData, setFormData] = useState({
-    company_name: '',
-    registered_address: '',
-    corporate_address: '',
-    address: '',
-    address_line1: '',
-    mobile_number: '',
-    phone: '',
-    email: '',
-    gst_number: '',
-    logo_url: '',
-    stamp_url: '',
-    signature_url: '',
-    bank_name: '',
-    bank_account_no: '',
-    bank_ifsc_code: '',
-    bank_branch: '',
-    bank_account_holder: '',
-    bank_upi_id: ''
-  });
+  const [companies, setCompanies] = useState([]);
+  const [selectedId, setSelectedId] = useState(null); // number for editing, 'new' for adding new
+  const [formData, setFormData] = useState({ ...EMPTY_FORM_STATE });
 
   const [dbStatus, setDbStatus] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [busyActionId, setBusyActionId] = useState(null);
   const [loading, setLoading] = useState(true);
   const mediaInputRefs = useRef({});
 
@@ -67,37 +121,47 @@ export default function Settings({ showToast, onCompanyUpdated }) {
     loadData();
   }, []);
 
-  const loadData = async () => {
+  const clearMediaFileInputs = () => {
+    Object.values(mediaInputRefs.current).forEach((el) => {
+      if (el) el.value = '';
+    });
+  };
+
+  const notifyParentCompanies = (list) => {
+    if (!onCompanyUpdated) return;
+    const defComp = list.find(c => Number(c.is_default) === 1) || list[0] || null;
+    onCompanyUpdated(defComp, list);
+  };
+
+  const loadData = async (focusId = null) => {
     try {
       setLoading(true);
-      const [company, health] = await Promise.all([
-        companyService.getCompany(),
+      const [listRes, health] = await Promise.all([
+        companyService.getCompanies().catch(async () => {
+          const single = await companyService.getCompany().catch(() => null);
+          return single ? [single] : [];
+        }),
         checkServerHealth().catch(() => null)
       ]);
 
-      if (company) {
-        const regAddr = company.registered_address || company.address || company.address_line1 || '';
-        setFormData({
-          company_name: company.company_name || '',
-          registered_address: regAddr,
-          corporate_address: company.corporate_address || '',
-          address: regAddr,
-          address_line1: regAddr,
-          mobile_number: company.mobile_number || company.phone || '',
-          phone: company.phone || company.mobile_number || '',
-          email: company.email || '',
-          gst_number: company.gst_number || '',
-          logo_url: company.logo_url || '',
-          stamp_url: company.stamp_url || '',
-          signature_url: company.signature_url || '',
-          bank_name: company.bank_name || '',
-          bank_account_no: company.bank_account_no || '',
-          bank_ifsc_code: company.bank_ifsc_code || '',
-          bank_branch: company.bank_branch || '',
-          bank_account_holder: company.bank_account_holder || company.company_name || '',
-          bank_upi_id: company.bank_upi_id || ''
-        });
+      const list = Array.isArray(listRes) ? listRes : [];
+      setCompanies(list);
+
+      if (list.length > 0) {
+        const target = focusId
+          ? list.find(c => Number(c.id) === Number(focusId))
+          : (selectedId && selectedId !== 'new'
+            ? list.find(c => Number(c.id) === Number(selectedId))
+            : null);
+        const active = target || list.find(c => Number(c.is_default) === 1) || list[0];
+        setSelectedId(active.id);
+        setFormData(mapCompanyToForm(active));
+      } else {
+        setSelectedId('new');
+        setFormData({ ...EMPTY_FORM_STATE, is_default: true });
       }
+      clearMediaFileInputs();
+
       if (health?.database) {
         setDbStatus(health.database);
       }
@@ -108,9 +172,74 @@ export default function Settings({ showToast, onCompanyUpdated }) {
     }
   };
 
+  const handleSelectCompany = (comp) => {
+    setSelectedId(comp.id);
+    setFormData(mapCompanyToForm(comp));
+    clearMediaFileInputs();
+  };
+
+  const handleStartAddCompany = () => {
+    setSelectedId('new');
+    setFormData({
+      ...EMPTY_FORM_STATE,
+      is_default: companies.length === 0
+    });
+    clearMediaFileInputs();
+  };
+
+  const handleSetDefault = async (comp) => {
+    try {
+      setBusyActionId(comp.id);
+      await companyService.setDefaultCompany(comp.id);
+      const updatedList = await companyService.getCompanies();
+      setCompanies(updatedList);
+      if (Number(selectedId) === Number(comp.id)) {
+        const refreshed = updatedList.find(c => Number(c.id) === Number(comp.id));
+        if (refreshed) setFormData(mapCompanyToForm(refreshed));
+      }
+      notifyParentCompanies(updatedList);
+      showToast(`"${comp.company_name}" set as default company`, 'success');
+    } catch (err) {
+      showToast(err.message || 'Failed to set default company', 'error');
+    } finally {
+      setBusyActionId(null);
+    }
+  };
+
+  const handleDeleteCompany = async (comp) => {
+    if (companies.length <= 1) {
+      showToast('At least one company profile must remain active.', 'warning');
+      return;
+    }
+    if (!window.confirm(`Delete company profile "${comp.company_name}"? Existing invoices and payslips linked to it will keep their saved snapshots.`)) {
+      return;
+    }
+    try {
+      setBusyActionId(comp.id);
+      await companyService.deleteCompany(comp.id);
+      const updatedList = await companyService.getCompanies();
+      setCompanies(updatedList);
+      const nextActive = updatedList.find(c => Number(c.is_default) === 1) || updatedList[0];
+      if (nextActive) {
+        setSelectedId(nextActive.id);
+        setFormData(mapCompanyToForm(nextActive));
+      } else {
+        setSelectedId('new');
+        setFormData({ ...EMPTY_FORM_STATE, is_default: true });
+      }
+      clearMediaFileInputs();
+      notifyParentCompanies(updatedList);
+      showToast(`Company "${comp.company_name}" deleted.`, 'success');
+    } catch (err) {
+      showToast(err.message || 'Failed to delete company profile', 'error');
+    } finally {
+      setBusyActionId(null);
+    }
+  };
+
   const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    const { name, value, type, checked } = e.target;
+    setFormData(prev => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
   };
 
   // Shared handler for Logo, Stamp & Signature image uploads (Base64 Data URL)
@@ -149,34 +278,238 @@ export default function Settings({ showToast, onCompanyUpdated }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!String(formData.company_name || '').trim()) {
+      showToast('Company name is required', 'error');
+      return;
+    }
     try {
       setSaving(true);
       const payload = {
         ...formData,
         address: formData.registered_address,
         address_line1: formData.registered_address,
-        phone: formData.mobile_number
+        phone: formData.mobile_number,
+        is_default: Boolean(formData.is_default)
       };
-      const updated = await companyService.updateCompany(payload);
-      showToast('Company details, logo, stamp & signature saved successfully', 'success');
-      if (onCompanyUpdated) onCompanyUpdated(updated);
+
+      let saved;
+      const isCreatingNew = selectedId === 'new' || !formData.id;
+      if (isCreatingNew) {
+        delete payload.id;
+        saved = await companyService.createCompany(payload);
+        showToast(`New company "${saved.company_name}" added successfully`, 'success');
+      } else {
+        saved = await companyService.updateCompany(payload, formData.id);
+        showToast(`"${saved.company_name}" updated successfully`, 'success');
+      }
+
+      const updatedList = await companyService.getCompanies().catch(() => (saved ? [saved] : []));
+      setCompanies(updatedList);
+      if (saved?.id) {
+        setSelectedId(saved.id);
+        setFormData(mapCompanyToForm(saved));
+      }
+      notifyParentCompanies(updatedList);
     } catch (err) {
-      showToast(err.message || 'Failed to update company settings', 'error');
+      showToast(err.message || 'Failed to save company profile', 'error');
     } finally {
       setSaving(false);
     }
   };
 
+  const isCreating = selectedId === 'new';
+
   return (
     <div className="animate-fade-in settings-layout-grid">
-      {/* 1. Company Information & Branding Form */}
-      <div className="card settings-company-card">
-        <div className="card-header">
-          <div>
-            <h2>Company Details, Logo, Stamp &amp; Signature</h2>
-            <p>Configure company branding, authorized stamp &amp; signature, addresses, and bank details used across documents</p>
+      {/* 1. Multi-Company Profiles Switcher + Company Details Form */}
+      <div className="settings-company-card" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+        {/* Saved Company Profiles Card */}
+        <div className="card">
+          <div className="card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
+            <div>
+              <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Building2 size={18} style={{ color: 'var(--color-primary)' }} />
+                Company Profiles ({companies.length})
+              </h2>
+              <p>Add, edit, and manage separate company profiles used across Invoices, Quotations, Estimates, and Payslips</p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={handleStartAddCompany}
+            >
+              <Plus size={15} />
+              Add New Company
+            </button>
+          </div>
+
+          <div className="card-body">
+            {loading ? (
+              <div style={{ fontSize: '13px', color: 'var(--text-secondary)', padding: '12px 0' }}>
+                Loading company profiles...
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 270px), 1fr))', gap: '12px' }}>
+                {companies.map((comp) => {
+                  const isSelected = !isCreating && Number(selectedId) === Number(comp.id);
+                  const isDefault = Number(comp.is_default) === 1;
+                  const isBusy = Number(busyActionId) === Number(comp.id);
+
+                  return (
+                    <div
+                      key={comp.id}
+                      onClick={() => handleSelectCompany(comp)}
+                      style={{
+                        padding: '14px',
+                        borderRadius: '10px',
+                        border: isSelected ? '2px solid var(--color-primary)' : '1px solid var(--border-color)',
+                        backgroundColor: isSelected ? '#eff6ff' : '#ffffff',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
+                        <div
+                          style={{
+                            width: '44px',
+                            height: '44px',
+                            borderRadius: '8px',
+                            border: '1px solid var(--border-light)',
+                            backgroundColor: '#f8fafc',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            overflow: 'hidden',
+                            flexShrink: 0,
+                            padding: '3px'
+                          }}
+                        >
+                          {comp.logo_url ? (
+                            <img
+                              src={comp.logo_url}
+                              alt={comp.company_name}
+                              style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
+                            />
+                          ) : (
+                            <Building2 size={20} style={{ color: 'var(--text-muted)' }} />
+                          )}
+                        </div>
+
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                            <strong style={{ fontSize: '13.5px', color: 'var(--text-main)', wordBreak: 'break-word' }}>
+                              {comp.company_name}
+                            </strong>
+                            {isDefault && (
+                              <span
+                                style={{
+                                  fontSize: '10px',
+                                  fontWeight: 700,
+                                  padding: '1px 7px',
+                                  borderRadius: '999px',
+                                  backgroundColor: '#dcfce7',
+                                  color: '#166534',
+                                  border: '1px solid #86efac'
+                                }}
+                              >
+                                Default
+                              </span>
+                            )}
+                          </div>
+
+                          <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '3px', lineHeight: 1.4 }}>
+                            {comp.gst_number ? `GSTIN: ${comp.gst_number}` : 'No GSTIN set'}
+                            {comp.mobile_number || comp.phone ? ` • ${comp.mobile_number || comp.phone}` : ''}
+                          </div>
+                          {comp.bank_name && (
+                            <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                              Bank: {comp.bank_name}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div
+                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap', paddingTop: '8px', borderTop: '1px solid rgba(148,163,184,0.2)' }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${isSelected ? 'btn-primary' : 'btn-outline'}`}
+                          style={{ padding: '4px 10px', fontSize: '11.5px' }}
+                          onClick={() => handleSelectCompany(comp)}
+                        >
+                          <Edit3 size={12} />
+                          {isSelected ? 'Editing' : 'Edit Profile'}
+                        </button>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          {!isDefault && (
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              style={{ padding: '4px 9px', fontSize: '11.5px' }}
+                              disabled={isBusy}
+                              onClick={() => handleSetDefault(comp)}
+                              title="Set as default company"
+                            >
+                              <Star size={12} />
+                              Set Default
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            style={{ color: companies.length <= 1 ? 'var(--text-muted)' : 'var(--color-danger)' }}
+                            disabled={companies.length <= 1 || isBusy}
+                            onClick={() => handleDeleteCompany(comp)}
+                            title={companies.length <= 1 ? 'Cannot delete the only active company' : 'Delete company profile'}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
+
+        {/* Company Profile Editor Form Card */}
+        <div className="card">
+          <div className="card-header" style={{ flexWrap: 'wrap', gap: '10px', backgroundColor: isCreating ? '#eff6ff' : undefined }}>
+            <div>
+              <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                {isCreating ? 'Create New Company Profile' : `Editing: ${formData.company_name || 'Company Profile'}`}
+                {isCreating ? (
+                  <span style={{ fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', backgroundColor: '#dbeafe', color: '#1d4ed8' }}>
+                    New Profile
+                  </span>
+                ) : formData.is_default ? (
+                  <span style={{ fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', backgroundColor: '#dcfce7', color: '#166534' }}>
+                    <CheckCircle2 size={11} style={{ marginRight: '3px', verticalAlign: '-1px' }} />
+                    Default Company
+                  </span>
+                ) : null}
+              </h2>
+              <p>Configure this company&apos;s branding, authorized stamp &amp; signature, addresses, and bank details</p>
+            </div>
+            {isCreating && companies.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => handleSelectCompany(companies[0])}
+              >
+                Cancel New
+              </button>
+            )}
+          </div>
 
         <form onSubmit={handleSubmit}>
           <div className="card-body">
@@ -272,20 +605,36 @@ export default function Settings({ showToast, onCompanyUpdated }) {
               })}
             </div>
 
-            {/* Company Name */}
-            <div className="form-group" style={{ marginBottom: '18px' }}>
-              <label className="form-label">
-                Company Name <span className="req">*</span>
-              </label>
-              <input
-                type="text"
-                name="company_name"
-                className="form-control"
-                value={formData.company_name}
-                onChange={handleChange}
-                placeholder="e.g. Apex Global Technologies Ltd."
-                required
-              />
+            {/* Company Name & Tagline */}
+            <div className="form-row">
+              <div className="form-group">
+                <label className="form-label">
+                  Company Name <span className="req">*</span>
+                </label>
+                <input
+                  type="text"
+                  name="company_name"
+                  className="form-control"
+                  value={formData.company_name}
+                  onChange={handleChange}
+                  placeholder="e.g. Apex Global Technologies Ltd."
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">
+                  Company Tagline (Optional)
+                </label>
+                <input
+                  type="text"
+                  name="tagline"
+                  className="form-control"
+                  value={formData.tagline}
+                  onChange={handleChange}
+                  placeholder="e.g. Enterprise Software & Cloud Solutions"
+                />
+              </div>
             </div>
 
             {/* Company Addresses: Corporate Address & Registered Office */}
@@ -350,17 +699,44 @@ export default function Settings({ showToast, onCompanyUpdated }) {
               </div>
             </div>
 
-            {/* GST Number */}
-            <div className="form-group" style={{ marginBottom: '24px' }}>
-              <label className="form-label">Company GSTIN (for GST Invoices & Bills)</label>
-              <input
-                type="text"
-                name="gst_number"
-                className="form-control"
-                value={formData.gst_number}
-                onChange={handleChange}
-                placeholder="e.g. 07AAAAA0000A1Z5"
-              />
+            {/* GST Number & Default Toggle */}
+            <div className="form-row" style={{ marginBottom: '20px', alignItems: 'end' }}>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label className="form-label">Company GSTIN (for GST Invoices & Bills)</label>
+                <input
+                  type="text"
+                  name="gst_number"
+                  className="form-control"
+                  value={formData.gst_number}
+                  onChange={handleChange}
+                  placeholder="e.g. 07AAAAA0000A1Z5"
+                />
+              </div>
+
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '9px 12px',
+                    borderRadius: '8px',
+                    border: '1px solid var(--border-color)',
+                    backgroundColor: '#f8fafc',
+                    cursor: 'pointer',
+                    fontSize: '13px',
+                    fontWeight: 600
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    name="is_default"
+                    checked={Boolean(formData.is_default)}
+                    onChange={handleChange}
+                  />
+                  Set as Default Company Profile
+                </label>
+              </div>
             </div>
 
             {/* Company Bank Account Details */}
@@ -453,13 +829,23 @@ export default function Settings({ showToast, onCompanyUpdated }) {
             </div>
           </div>
 
-          <div className="card-header" style={{ justifyContent: 'flex-end', backgroundColor: '#f8fafc' }}>
+          <div className="card-header" style={{ justifyContent: 'flex-end', backgroundColor: '#f8fafc', gap: '10px', flexWrap: 'wrap' }}>
+            {isCreating && companies.length > 0 && (
+              <button type="button" className="btn btn-outline" onClick={() => handleSelectCompany(companies[0])}>
+                Cancel
+              </button>
+            )}
             <button type="submit" className="btn btn-primary" disabled={saving}>
               <Save size={16} />
-              {saving ? 'Saving...' : 'Save Company Settings'}
+              {saving
+                ? 'Saving...'
+                : isCreating
+                ? 'Create Company Profile'
+                : 'Update Company Details'}
             </button>
           </div>
         </form>
+        </div>
       </div>
 
       {/* 2. Database Status Card */}

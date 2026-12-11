@@ -25,17 +25,36 @@
 import React from 'react';
 import { formatCurrency, getMonthName } from '../../utils/formatters';
 
-export default function PayslipDocument({ payroll, employee, company }) {
+export default function PayslipDocument({ payroll, employee, company, companies = [] }) {
   if (!payroll) return null;
 
   const emp = employee || payroll.employee || {};
-  const comp = company || payroll.company || {
-    company_name: 'Apex Global Technologies Ltd.',
-    address: 'Tower 4, Cyber City Phase 2, Gurugram, Haryana - 122002',
-    phone: '+91 124 458 9200',
-    mobile_number: '+91 124 458 9200',
-    logo_url: ''
-  };
+  const matchedById = payroll.company_id && Array.isArray(companies)
+    ? companies.find(c => Number(c.id) === Number(payroll.company_id))
+    : null;
+  const slipSnapshotCompany = payroll.company_name ? {
+    id: payroll.company_id || null,
+    company_name: payroll.company_name,
+    registered_address: payroll.company_registered_address || payroll.company_address || '',
+    corporate_address: payroll.company_corporate_address || '',
+    address: payroll.company_address || payroll.company_registered_address || '',
+    address_line1: payroll.company_address || '',
+    phone: payroll.company_phone || '',
+    mobile_number: payroll.company_phone || '',
+    email: payroll.company_email || '',
+    logo_url: payroll.company_logo || '',
+    currency_symbol: payroll.currency_symbol || '₹'
+  } : null;
+
+  const comp = (payroll.company && (!payroll.company_id || Number(payroll.company.id) === Number(payroll.company_id)))
+    ? payroll.company
+    : (slipSnapshotCompany || matchedById || company || {
+        company_name: 'WorkPulse Inc.',
+        address: 'Company Address',
+        phone: '',
+        mobile_number: '',
+        logo_url: ''
+      });
 
   const currencySymbol = comp.currency_symbol || '₹';
   const monthName = getMonthName(payroll.month);
