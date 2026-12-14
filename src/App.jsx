@@ -366,6 +366,8 @@ export default function App() {
 
           {currentTab === 'dashboard' && (
             <Dashboard
+              companies={companies}
+              refreshTrigger={refreshTrigger}
               onNavigate={setCurrentTab}
               onPreviewSlip={handlePreviewSlip}
               showToast={showToast}

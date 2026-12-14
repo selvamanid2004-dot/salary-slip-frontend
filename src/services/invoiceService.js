@@ -100,6 +100,17 @@ export const invoiceService = {
   },
 
   /**
+   * Fetch aggregated sales & revenue breakdown (Product Sales, IT Services, Bill Amount, Quotation Amount)
+   */
+  async getSalesSummary({ company_id } = {}) {
+    const params = new URLSearchParams();
+    if (company_id && company_id !== 'all') params.append('company_id', company_id);
+    const query = params.toString() ? `?${params.toString()}` : '';
+    const res = await apiRequest(`/billing/summary${query}`);
+    return res.data;
+  },
+
+  /**
    * Fetch IT services preset catalog
    */
   async getCatalog() {
