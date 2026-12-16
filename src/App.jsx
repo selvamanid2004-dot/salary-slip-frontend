@@ -25,8 +25,10 @@ import PayslipPreviewModal from './components/payslip/PayslipPreviewModal';
 import AnnualStatementModal from './components/payslip/AnnualStatementModal';
 import InvoiceModal from './components/billing/InvoiceModal';
 import InvoicePreviewModal from './components/billing/InvoicePreviewModal';
+import VehicleInsurancePopupModal from './components/vehicle/VehicleInsurancePopupModal';
 import { employeeService } from './services/employeeService';
 import { companyService } from './services/companyService';
+import { vehicleService } from './services/vehicleService';
 import { authService } from './services/authService';
 import { checkServerHealth } from './services/api';
 import { getTodaysOccasions } from './utils/occasions';
@@ -79,6 +81,11 @@ export default function App() {
   const [isOccasionPopupOpen, setIsOccasionPopupOpen] = useState(false);
   const [todayOccasions, setTodayOccasions] = useState([]);
   const hasAutoShownOccasionPopupRef = useRef(false);
+
+  // Vehicle Insurance Renewal Date Startup Popup state
+  const [isInsurancePopupOpen, setIsInsurancePopupOpen] = useState(false);
+  const [dueTodayVehicles, setDueTodayVehicles] = useState([]);
+  const hasAutoShownInsurancePopupRef = useRef(false);
 
   // Toast state
   const [toasts, setToasts] = useState([]);
@@ -150,11 +157,12 @@ export default function App() {
 
   const loadInitialData = async () => {
     try {
-      const [health, compListRes, singleCompRes, emps] = await Promise.all([
+      const [health, compListRes, singleCompRes, emps, vehiclesRes] = await Promise.all([
         checkServerHealth().catch(() => null),
         companyService.getCompanies().catch(() => null),
         companyService.getCompany().catch(() => null),
-        employeeService.getEmployees().catch(() => [])
+        employeeService.getEmployees().catch(() => []),
+        vehicleService.getVehicles().catch(() => ({ vehicles: [] }))
       ]);
 
       if (health?.database) {
@@ -186,6 +194,16 @@ export default function App() {
           setIsOccasionPopupOpen(true);
         }
       }
+
+      const vehicleList = Array.isArray(vehiclesRes?.vehicles) ? vehiclesRes.vehicles : [];
+      const now = new Date();
+      const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const dueToday = vehicleList.filter(v => String(v.insurance_expiry_date || '').slice(0, 10) === todayIso);
+      setDueTodayVehicles(dueToday);
+      if (!hasAutoShownInsurancePopupRef.current && dueToday.length > 0) {
+        hasAutoShownInsurancePopupRef.current = true;
+        setIsInsurancePopupOpen(true);
+      }
     } catch (err) {
       console.error('Initial loading error:', err);
     }
@@ -205,8 +223,11 @@ export default function App() {
   const handleLogout = async () => {
     await authService.logout();
     hasAutoShownOccasionPopupRef.current = false;
+    hasAutoShownInsurancePopupRef.current = false;
     setIsOccasionPopupOpen(false);
     setTodayOccasions([]);
+    setIsInsurancePopupOpen(false);
+    setDueTodayVehicles([]);
     setIsAuthenticated(false);
     setCurrentUser(null);
     showToast('Signed out successfully.', 'info');
@@ -459,10 +480,12 @@ export default function App() {
 
           {currentTab === 'vehicles' && (
             <Vehicles
-              companies={companies}
               showToast={showToast}
               refreshTrigger={refreshTrigger}
               openCreateSignal={vehicleCreateSignal}
+              onOpenInsurancePopup={() => {
+                if (dueTodayVehicles.length > 0) setIsInsurancePopupOpen(true);
+              }}
             />
           )}
 
@@ -575,6 +598,17 @@ export default function App() {
         onOpenCalendar={() => {
           setIsOccasionPopupOpen(false);
           setCurrentTab('occasions');
+        }}
+      />
+
+      {/* 9c. Automatic Vehicle Insurance Renewal Date Startup Popup */}
+      <VehicleInsurancePopupModal
+        isOpen={isInsurancePopupOpen}
+        vehicles={dueTodayVehicles}
+        onClose={() => setIsInsurancePopupOpen(false)}
+        onOpenVehicles={() => {
+          setIsInsurancePopupOpen(false);
+          setCurrentTab('vehicles');
         }}
       />
 

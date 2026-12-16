@@ -104,12 +104,14 @@ export default function Dashboard({
   }, [selectedCompanyId, refreshTrigger]);
 
   useEffect(() => {
-    const handleBillingUpdated = () => {
+    const handleDataUpdated = () => {
       loadDashboardData();
     };
-    window.addEventListener('workpulse:billing_updated', handleBillingUpdated);
+    window.addEventListener('workpulse:billing_updated', handleDataUpdated);
+    window.addEventListener('workpulse:vehicles_updated', handleDataUpdated);
     return () => {
-      window.removeEventListener('workpulse:billing_updated', handleBillingUpdated);
+      window.removeEventListener('workpulse:billing_updated', handleDataUpdated);
+      window.removeEventListener('workpulse:vehicles_updated', handleDataUpdated);
     };
   }, [selectedCompanyId]);
 

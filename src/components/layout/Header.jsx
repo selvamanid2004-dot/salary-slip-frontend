@@ -23,7 +23,7 @@ export default function Header({
     payroll: { title: 'Payroll & Salary Slips', subtitle: 'Generate, preview, print, and export official employee payslips' },
     billing: { title: 'IT Quotations & Billing', subtitle: 'Create, manage, and download IT quotations and invoices' },
     vendors: { title: 'Vendor Payment Record', subtitle: 'Save vendor payment records and download formatted PDFs' },
-    vehicles: { title: 'Vehicle Management', subtitle: 'Track fleet vehicles, photos, registration, service dates & insurance reminders' },
+    vehicles: { title: 'Vehicle Management', subtitle: 'Manage Vehicle Name, Number, Insurance Renewal Date, Service Renewal Date & Photos' },
     settings: { title: 'Company & System Settings', subtitle: 'Configure company letterhead, tax identifiers, and MySQL connection' },
     'change-password': { title: 'Security & Password Management', subtitle: 'Manage software administrative access and update your credentials' }
   };
