@@ -459,96 +459,156 @@ export default function UserManagement({ currentUser, showToast, refreshTrigger 
       {isModalOpen && (
         <div className="modal-overlay" onClick={() => setIsModalOpen(false)}>
           <div
-            className="modal-content"
-            style={{ maxWidth: '780px', width: '95vw', maxHeight: '92vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+            className="modal-box large"
+            style={{ maxWidth: '820px', width: '95vw', maxHeight: '92vh', backgroundColor: '#ffffff' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 22px', borderBottom: '1px solid var(--border-light)' }}>
+            <div className="modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 22px', borderBottom: '1px solid var(--border-light)', backgroundColor: '#ffffff' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <ShieldCheck size={20} style={{ color: '#4f46e5' }} />
-                <h2 style={{ margin: 0, fontSize: '18px' }}>
+                <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: '#0f172a' }}>
                   {editingUser ? `Edit User & Permissions — ${editingUser.username}` : 'Create New User Login'}
                 </h2>
               </div>
-              <button type="button" className="icon-btn" onClick={() => setIsModalOpen(false)}>
+              <button type="button" className="icon-btn" onClick={() => setIsModalOpen(false)} aria-label="Close modal">
                 <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
-              <div className="modal-body" style={{ padding: '20px 22px', overflowY: 'auto', flex: 1 }}>
+            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+              <div className="modal-body" style={{ padding: '20px 22px', overflowY: 'auto', flex: 1, minHeight: 0, backgroundColor: '#ffffff' }}>
                 {/* Credentials & Account Info */}
-                <div className="form-row" style={{ marginBottom: '14px' }}>
-                  <div className="form-group">
-                    <label className="form-label">Username <span className="req">*</span></label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      placeholder="e.g. accounts_user"
-                      value={formData.username}
-                      onChange={(e) => setFormData(prev => ({ ...prev, username: e.target.value }))}
-                      required
-                    />
+                <div
+                  style={{
+                    padding: '16px',
+                    borderRadius: '12px',
+                    backgroundColor: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    marginBottom: '18px'
+                  }}
+                >
+                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', marginBottom: '12px' }}>
+                    Account Details &amp; Login Credentials
                   </div>
-                  <div className="form-group">
-                    <label className="form-label">Full Name <span className="req">*</span></label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      placeholder="e.g. Rahul Sharma"
-                      value={formData.name}
-                      onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                      required
-                    />
-                  </div>
-                </div>
 
-                <div className="form-row" style={{ marginBottom: '18px' }}>
-                  <div className="form-group">
-                    <label className="form-label">
-                      {editingUser ? 'New Password (optional — leave blank to keep current)' : <>Password <span className="req">*</span></>}
-                    </label>
-                    <div style={{ position: 'relative' }}>
+                  <div className="form-row" style={{ marginBottom: '14px', alignItems: 'start' }}>
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="um-username">
+                        Username <span className="req">*</span>
+                      </label>
                       <input
-                        type={showPass ? 'text' : 'password'}
+                        id="um-username"
+                        type="text"
                         className="form-control"
-                        placeholder={editingUser ? 'Enter new password to change' : 'Minimum 6 characters'}
-                        value={formData.password}
-                        onChange={(e) => setFormData(prev => ({ ...prev, password: e.target.value }))}
-                        style={{ paddingRight: '38px' }}
-                        required={!editingUser}
+                        placeholder="e.g. accounts_user"
+                        value={formData.username}
+                        onChange={(e) => setFormData(prev => ({ ...prev, username: e.target.value }))}
+                        autoComplete="off"
+                        autoFocus={!editingUser}
+                        style={{ backgroundColor: '#ffffff', color: '#0f172a' }}
+                        required
                       />
-                      <button
-                        type="button"
-                        onClick={() => setShowPass(!showPass)}
-                        style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'transparent', cursor: 'pointer', color: '#64748b' }}
-                        tabIndex="-1"
-                      >
-                        {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
-                      </button>
+                      <span style={{ fontSize: '11px', color: '#64748b' }}>Minimum 3 characters, no spaces</span>
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="um-fullname">
+                        Full Name <span className="req">*</span>
+                      </label>
+                      <input
+                        id="um-fullname"
+                        type="text"
+                        className="form-control"
+                        placeholder="e.g. Rahul Sharma"
+                        value={formData.name}
+                        onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                        autoComplete="off"
+                        style={{ backgroundColor: '#ffffff', color: '#0f172a' }}
+                        required
+                      />
                     </div>
                   </div>
 
-                  <div className="form-group">
-                    <label className="form-label">Account Role &amp; Status</label>
-                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                      <select
-                        className="form-select"
-                        value={formData.role}
-                        onChange={(e) => setFormData(prev => ({ ...prev, role: e.target.value }))}
-                      >
-                        <option value="user">Standard User (Custom Permissions)</option>
-                        <option value="super_admin">Super Admin (Full Control)</option>
-                      </select>
-
-                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
-                        <input
-                          type="checkbox"
-                          checked={formData.is_active}
-                          onChange={(e) => setFormData(prev => ({ ...prev, is_active: e.target.checked }))}
-                        />
-                        Active
+                  <div className="form-row" style={{ marginBottom: 0, alignItems: 'start' }}>
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="um-password">
+                        {editingUser ? 'New Password (optional — leave blank to keep current)' : <>Password <span className="req">*</span></>}
                       </label>
+                      <div style={{ position: 'relative', width: '100%' }}>
+                        <input
+                          id="um-password"
+                          type={showPass ? 'text' : 'password'}
+                          className="form-control"
+                          placeholder={editingUser ? 'Enter new password to change' : 'Minimum 6 characters'}
+                          value={formData.password}
+                          onChange={(e) => setFormData(prev => ({ ...prev, password: e.target.value }))}
+                          autoComplete="new-password"
+                          style={{ paddingRight: '40px', backgroundColor: '#ffffff', color: '#0f172a' }}
+                          required={!editingUser}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPass(!showPass)}
+                          style={{
+                            position: 'absolute',
+                            right: '10px',
+                            top: '50%',
+                            transform: 'translateY(-50%)',
+                            border: 'none',
+                            background: 'transparent',
+                            cursor: 'pointer',
+                            color: '#64748b',
+                            display: 'flex',
+                            alignItems: 'center',
+                            padding: '4px'
+                          }}
+                          tabIndex="-1"
+                          aria-label={showPass ? 'Hide password' : 'Show password'}
+                        >
+                          {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="um-role">Account Role &amp; Status</label>
+                      <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <select
+                          id="um-role"
+                          className="form-select"
+                          value={formData.role}
+                          onChange={(e) => setFormData(prev => ({ ...prev, role: e.target.value }))}
+                          style={{ flex: 1, minWidth: '180px', backgroundColor: '#ffffff', color: '#0f172a' }}
+                        >
+                          <option value="user">Standard User (Custom Permissions)</option>
+                          <option value="super_admin">Super Admin (Full Control)</option>
+                        </select>
+
+                        <label
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '7px',
+                            height: '40px',
+                            padding: '0 12px',
+                            borderRadius: '8px',
+                            border: '1px solid #cbd5e1',
+                            backgroundColor: formData.is_active ? '#ecfdf5' : '#fef2f2',
+                            color: formData.is_active ? '#047857' : '#b91c1c',
+                            whiteSpace: 'nowrap',
+                            fontSize: '13px',
+                            fontWeight: 700,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={formData.is_active}
+                            onChange={(e) => setFormData(prev => ({ ...prev, is_active: e.target.checked }))}
+                          />
+                          Active
+                        </label>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -678,7 +738,7 @@ export default function UserManagement({ currentUser, showToast, refreshTrigger 
                 )}
               </div>
 
-              <div className="modal-footer" style={{ padding: '14px 22px', borderTop: '1px solid var(--border-light)', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <div className="modal-footer" style={{ padding: '14px 22px', borderTop: '1px solid var(--border-light)', backgroundColor: '#f8fafc', display: 'flex', justifyContent: 'flex-end', gap: '10px', flexShrink: 0 }}>
                 <button type="button" className="btn btn-outline" onClick={() => setIsModalOpen(false)}>
                   Cancel
                 </button>

@@ -526,6 +526,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .form-label {
@@ -631,7 +632,8 @@ textarea.form-control {
   animation: fadeIn 0.18s ease;
 }
 
-.modal-box {
+.modal-box,
+.modal-content {
   background-color: var(--bg-card);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-xl);
@@ -645,7 +647,8 @@ textarea.form-control {
   position: relative;
 }
 
-.modal-box > form {
+.modal-box > form,
+.modal-content > form {
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -653,7 +656,8 @@ textarea.form-control {
   overflow: hidden;
 }
 
-.modal-box.large {
+.modal-box.large,
+.modal-content.large {
   max-width: 900px;
 }
 
@@ -1699,7 +1703,9 @@ textarea.form-control {
   }
 
   .modal-box,
-  .modal-box.large {
+  .modal-box.large,
+  .modal-content,
+  .modal-content.large {
     width: 100% !important;
     max-width: 100% !important;
     max-height: 94vh !important;

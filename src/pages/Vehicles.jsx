@@ -641,8 +641,8 @@ export default function Vehicles({
       {isFormOpen && (
         <div className="modal-overlay" onClick={() => setIsFormOpen(false)}>
           <div
-            className="modal-content"
-            style={{ maxWidth: '640px', width: '94vw', maxHeight: '92vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+            className="modal-box"
+            style={{ maxWidth: '640px', width: '94vw', maxHeight: '92vh' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '18px 22px', borderBottom: '1px solid var(--border-light)' }}>
@@ -852,8 +852,8 @@ export default function Vehicles({
       {viewingVehicle && (
         <div className="modal-overlay" onClick={() => setViewingVehicle(null)}>
           <div
-            className="modal-content"
-            style={{ maxWidth: '720px', width: '94vw', maxHeight: '92vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+            className="modal-box large"
+            style={{ maxWidth: '720px', width: '94vw', maxHeight: '92vh' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 22px', borderBottom: '1px solid var(--border-light)' }}>

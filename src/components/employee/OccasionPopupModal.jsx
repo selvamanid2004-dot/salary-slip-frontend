@@ -33,7 +33,7 @@ export default function OccasionPopupModal({
       style={{ zIndex: 1200, backdropFilter: 'blur(4px)' }}
     >
       <div
-        className="modal-content"
+        className="modal-box"
         onClick={(e) => e.stopPropagation()}
         style={{
           maxWidth: '540px',
