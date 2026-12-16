@@ -12,6 +12,7 @@ import Employees from './pages/Employees';
 import Payroll from './pages/Payroll';
 import Billing from './pages/Billing';
 import VendorPayments from './pages/VendorPayments';
+import Vehicles from './pages/Vehicles';
 import Settings from './pages/Settings';
 import ChangePassword from './pages/ChangePassword';
 import Login from './pages/Login';
@@ -69,6 +70,7 @@ export default function App() {
   const [initialInvoiceDocType, setInitialInvoiceDocType] = useState('invoice');
   const [isInvoicePreviewOpen, setIsInvoicePreviewOpen] = useState(false);
   const [previewingInvoice, setPreviewingInvoice] = useState(null);
+  const [vehicleCreateSignal, setVehicleCreateSignal] = useState(0);
 
   // Toast state
   const [toasts, setToasts] = useState([]);
@@ -323,6 +325,8 @@ export default function App() {
               ? () => handleOpenGenerateModal(null)
               : currentTab === 'billing'
               ? () => handleOpenCreateInvoice('invoice')
+              : currentTab === 'vehicles'
+              ? () => setVehicleCreateSignal(prev => prev + 1)
               : undefined
           }
           onRefresh={triggerRefresh}
@@ -414,6 +418,15 @@ export default function App() {
             <VendorPayments
               showToast={showToast}
               refreshTrigger={refreshTrigger}
+            />
+          )}
+
+          {currentTab === 'vehicles' && (
+            <Vehicles
+              companies={companies}
+              showToast={showToast}
+              refreshTrigger={refreshTrigger}
+              openCreateSignal={vehicleCreateSignal}
             />
           )}
 

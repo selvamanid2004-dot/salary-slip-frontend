@@ -22,6 +22,7 @@ export default function Header({
     payroll: { title: 'Payroll & Salary Slips', subtitle: 'Generate, preview, print, and export official employee payslips' },
     billing: { title: 'IT Quotations & Billing', subtitle: 'Create, manage, and download IT quotations and invoices' },
     vendors: { title: 'Vendor Payment Record', subtitle: 'Save vendor payment records and download formatted PDFs' },
+    vehicles: { title: 'Vehicle Management', subtitle: 'Track fleet vehicles, photos, registration, service dates & insurance reminders' },
     settings: { title: 'Company & System Settings', subtitle: 'Configure company letterhead, tax identifiers, and MySQL connection' },
     'change-password': { title: 'Security & Password Management', subtitle: 'Manage software administrative access and update your credentials' }
   };
@@ -101,6 +102,13 @@ export default function Header({
           <button className="btn btn-primary header-action-btn" onClick={onQuickAction}>
             <Plus size={16} />
             <span className="btn-label-text">New Invoice</span>
+          </button>
+        )}
+
+        {currentTab === 'vehicles' && (
+          <button className="btn btn-primary header-action-btn" onClick={onQuickAction}>
+            <Plus size={16} />
+            <span className="btn-label-text">Add Vehicle</span>
           </button>
         )}
 

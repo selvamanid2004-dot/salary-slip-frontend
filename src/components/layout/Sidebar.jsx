@@ -11,6 +11,7 @@ import {
   ReceiptText,
   FileText,
   Wallet,
+  Car,
   Building2,
   KeyRound,
   LogOut,
@@ -35,6 +36,7 @@ export default function Sidebar({
     { id: 'payroll', label: 'Payroll & Payslips', icon: ReceiptText },
     { id: 'billing', label: 'Quotations & Billing', icon: FileText },
     { id: 'vendors', label: 'Vendor Payment Record', icon: Wallet },
+    { id: 'vehicles', label: 'Vehicle Management', icon: Car },
     { id: 'settings', label: 'Company & Settings', icon: Building2 },
     { id: 'change-password', label: 'Change Password', icon: KeyRound }
   ];

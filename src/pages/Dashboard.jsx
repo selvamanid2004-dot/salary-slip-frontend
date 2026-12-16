@@ -19,11 +19,15 @@ import {
   Receipt,
   FileSpreadsheet,
   BarChart3,
-  PieChart
+  PieChart,
+  Car,
+  Bell,
+  AlertTriangle
 } from 'lucide-react';
 import { employeeService } from '../services/employeeService';
 import { payrollService } from '../services/payrollService';
 import { invoiceService } from '../services/invoiceService';
+import { vehicleService } from '../services/vehicleService';
 import { formatCurrency, getMonthName } from '../utils/formatters';
 
 function formatCompactInr(amount) {
@@ -70,6 +74,7 @@ export default function Dashboard({
   });
 
   const [recentSlips, setRecentSlips] = useState([]);
+  const [vehicleSummary, setVehicleSummary] = useState({ totalVehicles: 0, upcomingReminders: [] });
   const [loading, setLoading] = useState(true);
 
   const currentMonth = new Date().getMonth() + 1;
@@ -95,17 +100,19 @@ export default function Dashboard({
   const loadDashboardData = async () => {
     try {
       setLoading(true);
-      const [empStats, payrollSum, slips, salesRes] = await Promise.all([
+      const [empStats, payrollSum, slips, salesRes, vehSummary] = await Promise.all([
         employeeService.getStats(),
         payrollService.getSummary({ month: currentMonth, year: currentYear }),
         payrollService.getPayrolls({ limit: 5 }),
-        invoiceService.getSalesSummary({ company_id: selectedCompanyId }).catch(() => null)
+        invoiceService.getSalesSummary({ company_id: selectedCompanyId }).catch(() => null),
+        vehicleService.getSummary().catch(() => null)
       ]);
 
       setStats(empStats);
       setPayrollSummary(payrollSum);
       setRecentSlips(slips.slice(0, 5));
       if (salesRes) setSalesSummary(salesRes);
+      if (vehSummary) setVehicleSummary(vehSummary);
     } catch (err) {
       showToast('Failed to load dashboard statistics', 'error');
     } finally {
@@ -535,6 +542,80 @@ export default function Dashboard({
           </div>
         </div>
       </div>
+
+      {/* Vehicle Service & Insurance Automatic Reminders Alert Bar */}
+      {(vehicleSummary.totalVehicles > 0 || (vehicleSummary.upcomingReminders && vehicleSummary.upcomingReminders.length > 0)) && (
+        <div
+          className="card"
+          style={{
+            marginBottom: '26px',
+            borderLeft: `4px solid ${vehicleSummary.upcomingReminders?.length > 0 ? '#f59e0b' : '#10b981'}`
+          }}
+        >
+          <div className="card-header" style={{ flexWrap: 'wrap', gap: '10px', padding: '14px 20px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div
+                style={{
+                  width: '34px',
+                  height: '34px',
+                  borderRadius: '8px',
+                  backgroundColor: vehicleSummary.upcomingReminders?.length > 0 ? '#fef3c7' : '#eff6ff',
+                  color: vehicleSummary.upcomingReminders?.length > 0 ? '#b45309' : '#2563eb',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+              >
+                {vehicleSummary.upcomingReminders?.length > 0 ? <Bell size={17} /> : <Car size={17} />}
+              </div>
+              <div>
+                <h2 style={{ fontSize: '15px', margin: 0 }}>
+                  Vehicle Fleet &amp; Upcoming Reminders ({vehicleSummary.totalVehicles} Vehicle{vehicleSummary.totalVehicles === 1 ? '' : 's'})
+                </h2>
+                <p style={{ fontSize: '12px', margin: 0, color: 'var(--text-secondary)' }}>
+                  {vehicleSummary.upcomingReminders?.length > 0
+                    ? `${vehicleSummary.upcomingReminders.length} automatic service / insurance alert(s) requiring attention`
+                    : 'All vehicle services and insurance policies are up to date'}
+                </p>
+              </div>
+            </div>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => onNavigate('vehicles')}>
+              Manage Vehicles
+              <ArrowUpRight size={14} />
+            </button>
+          </div>
+
+          {vehicleSummary.upcomingReminders?.length > 0 && (
+            <div className="card-body" style={{ padding: '12px 20px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '10px' }}>
+              {vehicleSummary.upcomingReminders.slice(0, 4).map((rem, idx) => {
+                const isDanger = rem.severity === 'danger';
+                return (
+                  <div
+                    key={`${rem.vehicle_id}-${rem.type}-${idx}`}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: '8px',
+                      backgroundColor: isDanger ? '#fef2f2' : '#fffbeb',
+                      border: `1px solid ${isDanger ? '#fecaca' : '#fde68a'}`,
+                      fontSize: '12px',
+                      cursor: 'pointer'
+                    }}
+                    onClick={() => onNavigate('vehicles')}
+                  >
+                    <div style={{ fontWeight: 700, color: '#0f172a' }}>
+                      {rem.vehicle_number} — {rem.vehicle_name}
+                    </div>
+                    <div style={{ color: isDanger ? '#b91c1c' : '#b45309', fontWeight: 600, marginTop: '3px' }}>
+                      <AlertTriangle size={12} style={{ verticalAlign: '-1px', marginRight: '4px' }} />
+                      {rem.label}: {rem.message}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 1. Workforce & Payroll Overview Section */}
       <div style={{ marginBottom: '12px' }}>
