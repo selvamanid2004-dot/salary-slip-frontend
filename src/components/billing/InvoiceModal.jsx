@@ -907,6 +907,9 @@ export default function InvoiceModal({
         showToast?.(`${docType === 'quotation' ? 'Quotation' : 'Invoice'} created successfully.`, 'success');
       }
 
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('workpulse:billing_updated', { detail: result }));
+      }
       if (onSaved) onSaved(result);
       onClose();
     } catch (err) {

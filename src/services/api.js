@@ -98,6 +98,7 @@ export async function apiRequest(endpoint, options = {}) {
   }
 
   const config = {
+    cache: (!options.method || options.method.toUpperCase() === 'GET') ? 'no-store' : options.cache,
     ...options,
     headers: {
       ...defaultHeaders,

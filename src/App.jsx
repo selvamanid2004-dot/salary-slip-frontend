@@ -392,6 +392,7 @@ export default function App() {
               companies={companies}
               refreshTrigger={refreshTrigger}
               onNavigate={setCurrentTab}
+              onCreateInvoice={handleOpenCreateInvoice}
               onPreviewSlip={handlePreviewSlip}
               onPreviewInvoice={handleOpenPreviewInvoice}
               showToast={showToast}
@@ -444,6 +445,7 @@ export default function App() {
               onOpenPreview={handleOpenPreviewInvoice}
               onOpenCreateModal={handleOpenCreateInvoice}
               onOpenEditModal={handleOpenEditInvoice}
+              onDocumentsChanged={triggerRefresh}
               refreshTrigger={refreshTrigger}
             />
           )}

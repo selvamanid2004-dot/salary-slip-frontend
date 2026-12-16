@@ -24,7 +24,8 @@ import {
   Bell,
   AlertTriangle,
   Building2,
-  Search
+  Search,
+  Plus
 } from 'lucide-react';
 import { employeeService } from '../services/employeeService';
 import { payrollService } from '../services/payrollService';
@@ -44,6 +45,7 @@ export default function Dashboard({
   companies = [],
   refreshTrigger = 0,
   onNavigate,
+  onCreateInvoice,
   onPreviewSlip,
   onPreviewInvoice,
   showToast
@@ -51,18 +53,29 @@ export default function Dashboard({
   const [selectedCompanyId, setSelectedCompanyId] = useState('all');
   const [docListTab, setDocListTab] = useState('all'); // all, invoice, quotation
   const [docSearch, setDocSearch] = useState('');
+  const [productTrackTab, setProductTrackTab] = useState('all'); // all, invoiced, quoted
+  const [productSearch, setProductSearch] = useState('');
   const [companyDocs, setCompanyDocs] = useState([]);
 
   const [salesSummary, setSalesSummary] = useState({
     productSalesAmount: 0,
     itServicesAmount: 0,
     billAmount: 0,
+    totalInvoiceValue: 0,
     quotationAmount: 0,
+    totalQuotationValue: 0,
     invoiceCount: 0,
     paidInvoiceCount: 0,
     quotationCount: 0,
     productLineCount: 0,
-    serviceLineCount: 0
+    serviceLineCount: 0,
+    invoicedProductValue: 0,
+    invoicedProductQty: 0,
+    quotedProductValue: 0,
+    quotedProductQty: 0,
+    quotedProductLineCount: 0,
+    uniqueProductCount: 0,
+    productDetails: []
   });
 
   const [stats, setStats] = useState({
@@ -89,6 +102,16 @@ export default function Dashboard({
   useEffect(() => {
     loadDashboardData();
   }, [selectedCompanyId, refreshTrigger]);
+
+  useEffect(() => {
+    const handleBillingUpdated = () => {
+      loadDashboardData();
+    };
+    window.addEventListener('workpulse:billing_updated', handleBillingUpdated);
+    return () => {
+      window.removeEventListener('workpulse:billing_updated', handleBillingUpdated);
+    };
+  }, [selectedCompanyId]);
 
   const loadDashboardData = async () => {
     try {
@@ -130,6 +153,16 @@ export default function Dashboard({
         (doc.client_company && doc.client_company.toLowerCase().includes(q)) ||
         (doc.company_name && doc.company_name.toLowerCase().includes(q))
       );
+    }
+    return true;
+  });
+
+  const filteredProductDetails = (salesSummary.productDetails || []).filter((prod) => {
+    if (productTrackTab === 'invoiced' && !(Number(prod.invoicedQty) > 0)) return false;
+    if (productTrackTab === 'quoted' && !(Number(prod.quotedQty) > 0)) return false;
+    if (productSearch && productSearch.trim()) {
+      const q = productSearch.trim().toLowerCase();
+      return String(prod.productName || '').toLowerCase().includes(q);
     }
     return true;
   });
@@ -250,6 +283,30 @@ export default function Dashboard({
                 ))}
               </select>
 
+              {onCreateInvoice && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => onCreateInvoice('invoice')}
+                    title="Create New Invoice (adds automatically to Total Invoice Value)"
+                  >
+                    <Plus size={14} />
+                    New Invoice
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    style={{ borderColor: '#f59e0b', color: '#b45309', backgroundColor: '#fffbeb' }}
+                    onClick={() => onCreateInvoice('quotation')}
+                    title="Create New Quotation (adds automatically to Total Quotation Value)"
+                  >
+                    <Plus size={14} />
+                    New Quotation
+                  </button>
+                </>
+              )}
+
               <button
                 type="button"
                 className="btn btn-outline btn-sm"
@@ -307,7 +364,7 @@ export default function Dashboard({
               {salesSummary.invoiceCount}
             </span>
             <span className="stat-subtext">
-              Bill Amount: <strong>{formatCurrency(salesSummary.billAmount)}</strong> • {salesSummary.paidInvoiceCount} paid
+              Total Invoice Value: <strong>{formatCurrency(salesSummary.billAmount)}</strong> • {salesSummary.paidInvoiceCount} paid (Invoices only)
             </span>
           </div>
           <div className="stat-icon-box stat-icon-purple">
@@ -329,7 +386,7 @@ export default function Dashboard({
               {salesSummary.quotationCount}
             </span>
             <span className="stat-subtext">
-              Quotation Amount: <strong>{formatCurrency(salesSummary.quotationAmount)}</strong>
+              Total Quotation Value: <strong>{formatCurrency(salesSummary.quotationAmount)}</strong> (Quotations only)
             </span>
           </div>
           <div className="stat-icon-box stat-icon-amber">
@@ -393,7 +450,7 @@ export default function Dashboard({
 
         <div className="stat-card" style={{ borderTop: '3px solid #6366f1' }}>
           <div className="stat-info">
-            <span className="stat-label">Bill Amount</span>
+            <span className="stat-label">Total Invoice Value (Bills)</span>
             <span className="stat-value" style={{ color: '#4338ca' }}>
               {formatCurrency(salesSummary.billAmount)}
             </span>
@@ -408,7 +465,7 @@ export default function Dashboard({
 
         <div className="stat-card" style={{ borderTop: '3px solid #d97706' }}>
           <div className="stat-info">
-            <span className="stat-label">Quotation Amount</span>
+            <span className="stat-label">Total Quotation Value</span>
             <span className="stat-value" style={{ color: '#b45309' }}>
               {formatCurrency(salesSummary.quotationAmount)}
             </span>
@@ -671,6 +728,177 @@ export default function Dashboard({
               </div>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Separate Tracking: Product Details & Values (Independent of Invoice & Quotation Totals) */}
+      <div className="card" style={{ marginBottom: '26px', borderTop: '3px solid #10b981' }}>
+        <div className="card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div
+              style={{
+                width: '36px',
+                height: '36px',
+                borderRadius: '8px',
+                backgroundColor: '#ecfdf5',
+                color: '#059669',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}
+            >
+              <Package size={18} />
+            </div>
+            <div>
+              <h2>Product Details &amp; Values (Separate Tracking)</h2>
+              <p>
+                Products tracked independently with separate Invoiced vs Quoted quantities &amp; values (never mixed into Quotation/Invoice totals)
+              </p>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <div style={{ position: 'relative', minWidth: '180px' }}>
+              <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+              <input
+                type="text"
+                className="form-control form-control-sm"
+                style={{ paddingLeft: '30px' }}
+                placeholder="Search product name..."
+                value={productSearch}
+                onChange={(e) => setProductSearch(e.target.value)}
+              />
+            </div>
+
+            <div className="billing-filter-pills">
+              <button
+                type="button"
+                className={`btn btn-sm ${productTrackTab === 'all' ? 'btn-primary' : 'btn-ghost'}`}
+                style={{ padding: '4px 10px', fontSize: '12px' }}
+                onClick={() => setProductTrackTab('all')}
+              >
+                All ({(salesSummary.productDetails || []).length})
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${productTrackTab === 'invoiced' ? 'btn-primary' : 'btn-ghost'}`}
+                style={{ padding: '4px 10px', fontSize: '12px' }}
+                onClick={() => setProductTrackTab('invoiced')}
+              >
+                Invoiced
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${productTrackTab === 'quoted' ? 'btn-primary' : 'btn-ghost'}`}
+                style={{ padding: '4px 10px', fontSize: '12px' }}
+                onClick={() => setProductTrackTab('quoted')}
+              >
+                Quoted
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Product Summary Strip */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))',
+            gap: '12px',
+            padding: '14px 20px',
+            backgroundColor: '#f8fafc',
+            borderBottom: '1px solid var(--border-light)'
+          }}
+        >
+          <div style={{ padding: '10px 14px', borderRadius: '8px', background: '#ffffff', border: '1px solid #e2e8f0' }}>
+            <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+              Products Tracked
+            </div>
+            <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
+              {salesSummary.uniqueProductCount || 0}
+            </div>
+          </div>
+
+          <div style={{ padding: '10px 14px', borderRadius: '8px', background: '#ecfdf5', border: '1px solid #a7f3d0' }}>
+            <div style={{ fontSize: '11px', fontWeight: 700, color: '#065f46', textTransform: 'uppercase' }}>
+              Invoiced Product Value (Base)
+            </div>
+            <div style={{ fontSize: '20px', fontWeight: 800, color: '#059669', marginTop: '2px' }}>
+              {formatCurrency(salesSummary.invoicedProductValue || 0)}
+            </div>
+            <div style={{ fontSize: '11px', color: '#047857' }}>
+              {salesSummary.invoicedProductQty || 0} unit(s) across Invoices
+            </div>
+          </div>
+
+          <div style={{ padding: '10px 14px', borderRadius: '8px', background: '#fffbeb', border: '1px solid #fde68a' }}>
+            <div style={{ fontSize: '11px', fontWeight: 700, color: '#92400e', textTransform: 'uppercase' }}>
+              Quoted Product Value (Base)
+            </div>
+            <div style={{ fontSize: '20px', fontWeight: 800, color: '#b45309', marginTop: '2px' }}>
+              {formatCurrency(salesSummary.quotedProductValue || 0)}
+            </div>
+            <div style={{ fontSize: '11px', color: '#b45309' }}>
+              {salesSummary.quotedProductQty || 0} unit(s) across Quotations
+            </div>
+          </div>
+        </div>
+
+        <div className="table-responsive">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Product Name</th>
+                <th style={{ textAlign: 'right' }}>Invoiced Qty</th>
+                <th style={{ textAlign: 'right' }}>Invoiced Product Value</th>
+                <th style={{ textAlign: 'right' }}>Quoted Qty</th>
+                <th style={{ textAlign: 'right' }}>Quoted Product Value</th>
+                <th style={{ textAlign: 'right' }}>Avg Unit Price</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan="6" style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)' }}>
+                    Loading product breakdown...
+                  </td>
+                </tr>
+              ) : filteredProductDetails.length === 0 ? (
+                <tr>
+                  <td colSpan="6" style={{ textAlign: 'center', padding: '28px', color: 'var(--text-muted)' }}>
+                    No product items found{activeSelectedCompany ? ` for ${activeSelectedCompany.company_name}` : ''}.
+                  </td>
+                </tr>
+              ) : (
+                filteredProductDetails.map((prod) => (
+                  <tr key={prod.productName}>
+                    <td>
+                      <div style={{ fontWeight: 600, color: '#0f172a' }}>{prod.productName}</div>
+                      <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                        {prod.invoicedDocs} invoice(s) • {prod.quotedDocs} quotation(s)
+                      </div>
+                    </td>
+                    <td style={{ textAlign: 'right', fontWeight: 600, color: '#065f46' }}>
+                      {prod.invoicedQty}
+                    </td>
+                    <td style={{ textAlign: 'right', fontWeight: 700, color: '#059669' }}>
+                      {formatCurrency(prod.invoicedValue)}
+                    </td>
+                    <td style={{ textAlign: 'right', fontWeight: 600, color: '#92400e' }}>
+                      {prod.quotedQty}
+                    </td>
+                    <td style={{ textAlign: 'right', fontWeight: 700, color: '#b45309' }}>
+                      {formatCurrency(prod.quotedValue)}
+                    </td>
+                    <td style={{ textAlign: 'right', fontWeight: 600, color: '#334155' }}>
+                      {formatCurrency(prod.avgUnitPrice)}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 

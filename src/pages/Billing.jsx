@@ -35,6 +35,7 @@ export default function Billing({
   onOpenPreview,
   onOpenCreateModal,
   onOpenEditModal,
+  onDocumentsChanged,
   refreshTrigger
 }) {
   const [documents, setDocuments] = useState([]);
@@ -84,6 +85,8 @@ export default function Billing({
       await invoiceService.deleteDocument(id);
       showToast(`${docNumber} deleted successfully.`, 'success');
       loadDocuments();
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('workpulse:billing_updated'));
+      if (onDocumentsChanged) onDocumentsChanged();
     } catch (err) {
       showToast(err.message || 'Failed to delete document', 'error');
     }
@@ -94,6 +97,8 @@ export default function Billing({
       await invoiceService.updateStatus(id, newStatus);
       showToast(`Status updated to ${newStatus}.`, 'success');
       loadDocuments();
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('workpulse:billing_updated'));
+      if (onDocumentsChanged) onDocumentsChanged();
     } catch (err) {
       showToast('Failed to update status', 'error');
     }
@@ -107,6 +112,8 @@ export default function Billing({
       const createdInvoice = await invoiceService.convertQuotation(quotation.id);
       showToast(`Converted to official Invoice ${createdInvoice.doc_number}!`, 'success');
       loadDocuments();
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('workpulse:billing_updated', { detail: createdInvoice }));
+      if (onDocumentsChanged) onDocumentsChanged();
       if (onOpenPreview) {
         onOpenPreview(createdInvoice);
       }
@@ -606,6 +613,8 @@ export default function Billing({
         showToast={showToast}
         onSuccess={(generatedInvoice) => {
           loadDocuments();
+          if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('workpulse:billing_updated', { detail: generatedInvoice }));
+          if (onDocumentsChanged) onDocumentsChanged();
           if (onOpenPreview && generatedInvoice) {
             onOpenPreview(generatedInvoice);
           }
