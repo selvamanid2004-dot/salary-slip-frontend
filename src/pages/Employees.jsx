@@ -6,7 +6,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { Search, Plus, Edit, Trash2, FileText, FileSpreadsheet } from 'lucide-react';
+import { Search, Plus, Edit, Trash2, FileText, FileSpreadsheet, Cake, Heart, CalendarDays } from 'lucide-react';
 import { employeeService } from '../services/employeeService';
 import { formatCurrency, formatDate } from '../utils/formatters';
 
@@ -15,6 +15,7 @@ export default function Employees({
   onEditEmployee,
   onGenerateForEmployee,
   onOpenAnnualStatement,
+  onOpenOccasionsCalendar,
   showToast,
   refreshTrigger
 }) {
@@ -73,10 +74,22 @@ export default function Employees({
               />
             </div>
 
-            <button className="btn btn-primary" onClick={onAddEmployee}>
-              <Plus size={16} />
-              Add Employee
-            </button>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+              {onOpenOccasionsCalendar && (
+                <button
+                  className="btn btn-outline"
+                  onClick={onOpenOccasionsCalendar}
+                  style={{ borderColor: '#f472b6', color: '#be185d', background: '#fdf2f8' }}
+                >
+                  <CalendarDays size={16} />
+                  Occasions Calendar
+                </button>
+              )}
+              <button className="btn btn-primary" onClick={onAddEmployee}>
+                <Plus size={16} />
+                Add Employee
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -131,6 +144,48 @@ export default function Employees({
                       </td>
                       <td>
                         <div style={{ fontWeight: 600 }}>{empName}</div>
+                        {(emp.date_of_birth || emp.wedding_anniversary) && (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', marginTop: '4px' }}>
+                            {emp.date_of_birth && (
+                              <span
+                                title={`Birthday: ${formatDate(emp.date_of_birth)}`}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  fontSize: '10px',
+                                  fontWeight: 600,
+                                  padding: '2px 7px',
+                                  borderRadius: '999px',
+                                  background: '#fce7f3',
+                                  color: '#be185d',
+                                  border: '1px solid #fbcfe8'
+                                }}
+                              >
+                                <Cake size={10} /> {formatDate(emp.date_of_birth)}
+                              </span>
+                            )}
+                            {emp.wedding_anniversary && (
+                              <span
+                                title={`Wedding Anniversary: ${formatDate(emp.wedding_anniversary)}`}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  fontSize: '10px',
+                                  fontWeight: 600,
+                                  padding: '2px 7px',
+                                  borderRadius: '999px',
+                                  background: '#ede9fe',
+                                  color: '#6d28d9',
+                                  border: '1px solid #ddd6fe'
+                                }}
+                              >
+                                <Heart size={10} /> {formatDate(emp.wedding_anniversary)}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </td>
                       <td>
                         <span className="badge badge-dept">

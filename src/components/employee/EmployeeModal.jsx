@@ -7,7 +7,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { X, Save, Briefcase, IndianRupee } from 'lucide-react';
+import { X, Save, Briefcase, IndianRupee, Cake, Heart } from 'lucide-react';
 import { employeeService } from '../../services/employeeService';
 import { formatCurrency } from '../../utils/formatters';
 
@@ -19,6 +19,8 @@ export default function EmployeeModal({ isOpen, onClose, employee, onSaved, show
     employee_code: '',
     employee_name: '',
     date_of_joining: new Date().toISOString().slice(0, 10),
+    date_of_birth: '',
+    wedding_anniversary: '',
     role: '',
     department: 'Engineering',
     basic_salary: 50000,
@@ -35,6 +37,8 @@ export default function EmployeeModal({ isOpen, onClose, employee, onSaved, show
         employee_code: employee.employee_code || '',
         employee_name: empName,
         date_of_joining: employee.date_of_joining ? String(employee.date_of_joining).slice(0, 10) : new Date().toISOString().slice(0, 10),
+        date_of_birth: employee.date_of_birth ? String(employee.date_of_birth).slice(0, 10) : '',
+        wedding_anniversary: employee.wedding_anniversary ? String(employee.wedding_anniversary).slice(0, 10) : '',
         role: employee.role || employee.designation || '',
         department: employee.department || 'Engineering',
         basic_salary: Number(employee.basic_salary) || 0,
@@ -94,6 +98,8 @@ export default function EmployeeModal({ isOpen, onClose, employee, onSaved, show
       setLoading(true);
       const payload = {
         ...formData,
+        date_of_birth: formData.date_of_birth || null,
+        wedding_anniversary: formData.wedding_anniversary || null,
         designation: formData.role,
         department: formData.department.trim(),
         rent_allowance: formData.hra,
@@ -234,6 +240,51 @@ export default function EmployeeModal({ isOpen, onClose, employee, onSaved, show
                     onChange={handleChange}
                     required
                   />
+                </div>
+
+                {/* Special Occasions Dates */}
+                <div
+                  style={{
+                    marginTop: '8px',
+                    padding: '14px',
+                    borderRadius: '10px',
+                    background: 'linear-gradient(135deg, rgba(236,72,153,0.06), rgba(139,92,246,0.06))',
+                    border: '1px solid rgba(236,72,153,0.18)'
+                  }}
+                >
+                  <div style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Cake size={14} style={{ color: '#db2777' }} />
+                    Celebration & Special Occasion Dates
+                  </div>
+                  <div className="grid-2" style={{ gap: '12px' }}>
+                    <div className="form-group" style={{ marginBottom: 0 }}>
+                      <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#be185d' }}>
+                        <Cake size={13} /> Date of Birth
+                      </label>
+                      <input
+                        type="date"
+                        name="date_of_birth"
+                        className="form-control"
+                        value={formData.date_of_birth}
+                        onChange={handleChange}
+                      />
+                    </div>
+                    <div className="form-group" style={{ marginBottom: 0 }}>
+                      <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#7c3aed' }}>
+                        <Heart size={13} /> Wedding Anniversary
+                      </label>
+                      <input
+                        type="date"
+                        name="wedding_anniversary"
+                        className="form-control"
+                        value={formData.wedding_anniversary}
+                        onChange={handleChange}
+                      />
+                    </div>
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '8px' }}>
+                    Highlighted automatically on the Occasions Calendar and shown in startup celebration popups.
+                  </div>
                 </div>
               </div>
             )}

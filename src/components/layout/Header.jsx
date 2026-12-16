@@ -19,6 +19,7 @@ export default function Header({
   const titles = {
     dashboard: { title: 'Executive Dashboard', subtitle: 'Overview of workforce metrics and monthly payroll health' },
     employees: { title: 'Employee Directory', subtitle: 'Manage employee profiles, designations, and salary structures' },
+    occasions: { title: 'Employee Occasions Calendar', subtitle: 'Celebrate birthdays and wedding anniversaries with color-coded tracking & reminders' },
     payroll: { title: 'Payroll & Salary Slips', subtitle: 'Generate, preview, print, and export official employee payslips' },
     billing: { title: 'IT Quotations & Billing', subtitle: 'Create, manage, and download IT quotations and invoices' },
     vendors: { title: 'Vendor Payment Record', subtitle: 'Save vendor payment records and download formatted PDFs' },

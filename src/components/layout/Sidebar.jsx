@@ -12,6 +12,7 @@ import {
   FileText,
   Wallet,
   Car,
+  CalendarDays,
   Building2,
   KeyRound,
   LogOut,
@@ -33,6 +34,7 @@ export default function Sidebar({
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'employees', label: 'Employees', icon: Users },
+    { id: 'occasions', label: 'Occasions Calendar', icon: CalendarDays },
     { id: 'payroll', label: 'Payroll & Payslips', icon: ReceiptText },
     { id: 'billing', label: 'Quotations & Billing', icon: FileText },
     { id: 'vendors', label: 'Vendor Payment Record', icon: Wallet },

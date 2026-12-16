@@ -4,11 +4,12 @@
  * global modal controllers, database status checks, and toast alerts.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Sidebar from './components/layout/Sidebar';
 import Header from './components/layout/Header';
 import Dashboard from './pages/Dashboard';
 import Employees from './pages/Employees';
+import OccasionsCalendar from './pages/OccasionsCalendar';
 import Payroll from './pages/Payroll';
 import Billing from './pages/Billing';
 import VendorPayments from './pages/VendorPayments';
@@ -17,6 +18,7 @@ import Settings from './pages/Settings';
 import ChangePassword from './pages/ChangePassword';
 import Login from './pages/Login';
 import EmployeeModal from './components/employee/EmployeeModal';
+import OccasionPopupModal from './components/employee/OccasionPopupModal';
 import GeneratePayrollModal from './components/payslip/GeneratePayrollModal';
 import BulkPayrollModal from './components/payslip/BulkPayrollModal';
 import PayslipPreviewModal from './components/payslip/PayslipPreviewModal';
@@ -27,6 +29,7 @@ import { employeeService } from './services/employeeService';
 import { companyService } from './services/companyService';
 import { authService } from './services/authService';
 import { checkServerHealth } from './services/api';
+import { getTodaysOccasions } from './utils/occasions';
 import { CheckCircle2, AlertTriangle, AlertCircle, X } from 'lucide-react';
 import './styles/global.css';
 import './styles/components.css';
@@ -71,6 +74,11 @@ export default function App() {
   const [isInvoicePreviewOpen, setIsInvoicePreviewOpen] = useState(false);
   const [previewingInvoice, setPreviewingInvoice] = useState(null);
   const [vehicleCreateSignal, setVehicleCreateSignal] = useState(0);
+
+  // Employee Occasions Celebration Popup state
+  const [isOccasionPopupOpen, setIsOccasionPopupOpen] = useState(false);
+  const [todayOccasions, setTodayOccasions] = useState([]);
+  const hasAutoShownOccasionPopupRef = useRef(false);
 
   // Toast state
   const [toasts, setToasts] = useState([]);
@@ -169,7 +177,15 @@ export default function App() {
       const defaultComp = resolvedList.find(c => Number(c.is_default) === 1) || resolvedList[0] || singleCompRes || null;
       setCompanies(resolvedList);
       if (defaultComp) setCompany(defaultComp);
-      if (emps) setEmployees(emps);
+      if (emps) {
+        setEmployees(emps);
+        const matches = getTodaysOccasions(emps);
+        setTodayOccasions(matches);
+        if (!hasAutoShownOccasionPopupRef.current && matches.length > 0) {
+          hasAutoShownOccasionPopupRef.current = true;
+          setIsOccasionPopupOpen(true);
+        }
+      }
     } catch (err) {
       console.error('Initial loading error:', err);
     }
@@ -188,6 +204,9 @@ export default function App() {
 
   const handleLogout = async () => {
     await authService.logout();
+    hasAutoShownOccasionPopupRef.current = false;
+    setIsOccasionPopupOpen(false);
+    setTodayOccasions([]);
     setIsAuthenticated(false);
     setCurrentUser(null);
     showToast('Signed out successfully.', 'info');
@@ -385,8 +404,22 @@ export default function App() {
               onEditEmployee={handleOpenEditEmployee}
               onGenerateForEmployee={handleOpenGenerateModal}
               onOpenAnnualStatement={handleOpenAnnualStatement}
+              onOpenOccasionsCalendar={() => setCurrentTab('occasions')}
               showToast={showToast}
               refreshTrigger={refreshTrigger}
+            />
+          )}
+
+          {currentTab === 'occasions' && (
+            <OccasionsCalendar
+              employees={employees}
+              onEditEmployee={handleOpenEditEmployee}
+              onAddEmployee={handleOpenAddEmployee}
+              onOpenTodayPopup={() => {
+                const matches = getTodaysOccasions(employees);
+                setTodayOccasions(matches);
+                if (matches.length > 0) setIsOccasionPopupOpen(true);
+              }}
             />
           )}
 
@@ -530,6 +563,17 @@ export default function App() {
         company={company}
         companies={companies}
         onConvertToInvoice={handleConvertQuotationInPreview}
+      />
+
+      {/* 9b. Automatic Birthday & Wedding Anniversary Celebration Popup */}
+      <OccasionPopupModal
+        isOpen={isOccasionPopupOpen}
+        occasions={todayOccasions}
+        onClose={() => setIsOccasionPopupOpen(false)}
+        onOpenCalendar={() => {
+          setIsOccasionPopupOpen(false);
+          setCurrentTab('occasions');
+        }}
       />
 
       {/* 10. Centralized Toast Notification Stack */}
