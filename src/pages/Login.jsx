@@ -21,6 +21,7 @@ import {
 import { authService } from '../services/authService';
 
 export default function Login({ onLoginSuccess }) {
+  const [loginType, setLoginType] = useState('super_admin'); // 'super_admin' | 'user'
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -40,7 +41,7 @@ export default function Login({ onLoginSuccess }) {
 
     setLoading(true);
     try {
-      const res = await authService.login(username.trim(), password, forceLogout);
+      const res = await authService.login(username.trim(), password, forceLogout, loginType);
       if (res?.success) {
         onLoginSuccess(res.user);
       } else {
@@ -84,7 +85,77 @@ export default function Login({ onLoginSuccess }) {
         {/* Security Shield Badge */}
         <div className="login-badge">
           <ShieldCheck size={16} />
-          <span>Single-Device Secure Access</span>
+          <span>{loginType === 'super_admin' ? 'Super Admin Portal' : 'User Access Portal'}</span>
+        </div>
+
+        {/* Separate Super Admin vs User Login Switcher */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: '6px',
+            padding: '5px',
+            borderRadius: '10px',
+            backgroundColor: '#f1f5f9',
+            border: '1px solid #e2e8f0',
+            marginBottom: '18px'
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setLoginType('super_admin');
+              setErrorMessage('');
+              setConflictData(null);
+            }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '7px',
+              padding: '9px 10px',
+              borderRadius: '8px',
+              border: 'none',
+              fontSize: '12.5px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              background: loginType === 'super_admin' ? 'linear-gradient(135deg, #1d4ed8 0%, #4f46e5 100%)' : 'transparent',
+              color: loginType === 'super_admin' ? '#ffffff' : '#475569',
+              boxShadow: loginType === 'super_admin' ? '0 3px 10px rgba(37, 99, 235, 0.25)' : 'none',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            <ShieldCheck size={15} />
+            Super Admin Login
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setLoginType('user');
+              setErrorMessage('');
+              setConflictData(null);
+            }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '7px',
+              padding: '9px 10px',
+              borderRadius: '8px',
+              border: 'none',
+              fontSize: '12.5px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              background: loginType === 'user' ? 'linear-gradient(135deg, #059669 0%, #0d9488 100%)' : 'transparent',
+              color: loginType === 'user' ? '#ffffff' : '#475569',
+              boxShadow: loginType === 'user' ? '0 3px 10px rgba(5, 150, 105, 0.25)' : 'none',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            <User size={15} />
+            User Login
+          </button>
         </div>
 
         {/* Device Conflict Alert */}
@@ -154,7 +225,7 @@ export default function Login({ onLoginSuccess }) {
               <input
                 type="text"
                 className="form-control"
-                placeholder="Enter admin username"
+                placeholder={loginType === 'super_admin' ? 'Enter Super Admin username' : 'Enter your user username'}
                 value={username}
                 onChange={(e) => {
                   setUsername(e.target.value);
@@ -175,7 +246,7 @@ export default function Login({ onLoginSuccess }) {
               <input
                 type={showPassword ? 'text' : 'password'}
                 className="form-control"
-                placeholder="Enter admin password"
+                placeholder={loginType === 'super_admin' ? 'Enter Super Admin password' : 'Enter your password'}
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);
@@ -205,7 +276,7 @@ export default function Login({ onLoginSuccess }) {
               <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true" />
             ) : (
               <>
-                <span>Sign In to WorkPulse</span>
+                <span>{loginType === 'super_admin' ? 'Sign In as Super Admin' : 'Sign In as User'}</span>
                 <ArrowRight size={18} />
               </>
             )}

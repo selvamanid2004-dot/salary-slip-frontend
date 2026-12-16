@@ -108,7 +108,13 @@ const BRANDING_MEDIA_FIELDS = [
   }
 ];
 
-export default function Settings({ showToast, onCompanyUpdated }) {
+export default function Settings({
+  showToast,
+  onCompanyUpdated,
+  canCreate = true,
+  canEdit = true,
+  canDelete = true
+}) {
   const [companies, setCompanies] = useState([]);
   const [selectedId, setSelectedId] = useState(null); // number for editing, 'new' for adding new
   const [formData, setFormData] = useState({ ...EMPTY_FORM_STATE });
@@ -335,14 +341,16 @@ export default function Settings({ showToast, onCompanyUpdated }) {
               </h2>
               <p>Add, edit, and manage separate company profiles used across Invoices, Quotations, Estimates, and Payslips</p>
             </div>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={handleStartAddCompany}
-            >
-              <Plus size={15} />
-              Add New Company
-            </button>
+            {canCreate && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={handleStartAddCompany}
+              >
+                <Plus size={15} />
+                Add New Company
+              </button>
+            )}
           </div>
 
           <div className="card-body">
@@ -444,18 +452,20 @@ export default function Settings({ showToast, onCompanyUpdated }) {
                         style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap', paddingTop: '8px', borderTop: '1px solid rgba(148,163,184,0.2)' }}
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <button
-                          type="button"
-                          className={`btn btn-sm ${isSelected ? 'btn-primary' : 'btn-outline'}`}
-                          style={{ padding: '4px 10px', fontSize: '11.5px' }}
-                          onClick={() => handleSelectCompany(comp)}
-                        >
-                          <Edit3 size={12} />
-                          {isSelected ? 'Editing' : 'Edit Profile'}
-                        </button>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            className={`btn btn-sm ${isSelected ? 'btn-primary' : 'btn-outline'}`}
+                            style={{ padding: '4px 10px', fontSize: '11.5px' }}
+                            onClick={() => handleSelectCompany(comp)}
+                          >
+                            <Edit3 size={12} />
+                            {isSelected ? 'Editing' : 'Edit Profile'}
+                          </button>
+                        )}
 
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          {!isDefault && (
+                          {canEdit && !isDefault && (
                             <button
                               type="button"
                               className="btn btn-outline btn-sm"
@@ -468,16 +478,18 @@ export default function Settings({ showToast, onCompanyUpdated }) {
                               Set Default
                             </button>
                           )}
-                          <button
-                            type="button"
-                            className="icon-btn"
-                            style={{ color: companies.length <= 1 ? 'var(--text-muted)' : 'var(--color-danger)' }}
-                            disabled={companies.length <= 1 || isBusy}
-                            onClick={() => handleDeleteCompany(comp)}
-                            title={companies.length <= 1 ? 'Cannot delete the only active company' : 'Delete company profile'}
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          {canDelete && (
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              style={{ color: companies.length <= 1 ? 'var(--text-muted)' : 'var(--color-danger)' }}
+                              disabled={companies.length <= 1 || isBusy}
+                              onClick={() => handleDeleteCompany(comp)}
+                              title={companies.length <= 1 ? 'Cannot delete the only active company' : 'Delete company profile'}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -858,14 +870,16 @@ export default function Settings({ showToast, onCompanyUpdated }) {
                 Cancel
               </button>
             )}
-            <button type="submit" className="btn btn-primary" disabled={saving}>
-              <Save size={16} />
-              {saving
-                ? 'Saving...'
-                : isCreating
-                ? 'Create Company Profile'
-                : 'Update Company Details'}
-            </button>
+            {(isCreating ? canCreate : canEdit) && (
+              <button type="submit" className="btn btn-primary" disabled={saving}>
+                <Save size={16} />
+                {saving
+                  ? 'Saving...'
+                  : isCreating
+                  ? 'Create Company Profile'
+                  : 'Update Company Details'}
+              </button>
+            )}
           </div>
         </form>
         </div>

@@ -15,6 +15,7 @@ import Billing from './pages/Billing';
 import VendorPayments from './pages/VendorPayments';
 import Vehicles from './pages/Vehicles';
 import Settings from './pages/Settings';
+import UserManagement from './pages/UserManagement';
 import ChangePassword from './pages/ChangePassword';
 import Login from './pages/Login';
 import EmployeeModal from './components/employee/EmployeeModal';
@@ -32,6 +33,7 @@ import { vehicleService } from './services/vehicleService';
 import { authService } from './services/authService';
 import { checkServerHealth } from './services/api';
 import { getTodaysOccasions } from './utils/occasions';
+import { hasPermission, isSuperAdmin, getFirstAllowedTab } from './utils/permissions';
 import { CheckCircle2, AlertTriangle, AlertCircle, X } from 'lucide-react';
 import './styles/global.css';
 import './styles/components.css';
@@ -111,6 +113,7 @@ export default function App() {
           if (user) {
             setCurrentUser(user);
             setIsAuthenticated(true);
+            setCurrentTab(prev => (hasPermission(user, prev, 'view') || (prev === 'users' && isSuperAdmin(user)) ? prev : getFirstAllowedTab(user)));
           } else {
             setIsAuthenticated(false);
             setCurrentUser(null);
@@ -157,12 +160,17 @@ export default function App() {
 
   const loadInitialData = async () => {
     try {
+      const user = currentUser || authService.getCurrentUser();
+      const canReadCompanies = isSuperAdmin(user) || ['settings', 'dashboard', 'payroll', 'billing'].some(m => hasPermission(user, m, 'view'));
+      const canReadEmployees = isSuperAdmin(user) || ['employees', 'occasions', 'payroll'].some(m => hasPermission(user, m, 'view'));
+      const canReadVehicles = hasPermission(user, 'vehicles', 'view');
+
       const [health, compListRes, singleCompRes, emps, vehiclesRes] = await Promise.all([
         checkServerHealth().catch(() => null),
-        companyService.getCompanies().catch(() => null),
-        companyService.getCompany().catch(() => null),
-        employeeService.getEmployees().catch(() => []),
-        vehicleService.getVehicles().catch(() => ({ vehicles: [] }))
+        canReadCompanies ? companyService.getCompanies().catch(() => null) : Promise.resolve(null),
+        canReadCompanies ? companyService.getCompany().catch(() => null) : Promise.resolve(null),
+        canReadEmployees ? employeeService.getEmployees().catch(() => []) : Promise.resolve([]),
+        canReadVehicles ? vehicleService.getVehicles().catch(() => ({ vehicles: [] })) : Promise.resolve({ vehicles: [] })
       ]);
 
       if (health?.database) {
@@ -189,7 +197,11 @@ export default function App() {
         setEmployees(emps);
         const matches = getTodaysOccasions(emps);
         setTodayOccasions(matches);
-        if (!hasAutoShownOccasionPopupRef.current && matches.length > 0) {
+        if (
+          !hasAutoShownOccasionPopupRef.current &&
+          matches.length > 0 &&
+          (hasPermission(user, 'employees', 'view') || hasPermission(user, 'occasions', 'view'))
+        ) {
           hasAutoShownOccasionPopupRef.current = true;
           setIsOccasionPopupOpen(true);
         }
@@ -200,7 +212,7 @@ export default function App() {
       const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
       const dueToday = vehicleList.filter(v => String(v.insurance_expiry_date || '').slice(0, 10) === todayIso);
       setDueTodayVehicles(dueToday);
-      if (!hasAutoShownInsurancePopupRef.current && dueToday.length > 0) {
+      if (!hasAutoShownInsurancePopupRef.current && dueToday.length > 0 && canReadVehicles) {
         hasAutoShownInsurancePopupRef.current = true;
         setIsInsurancePopupOpen(true);
       }
@@ -216,7 +228,8 @@ export default function App() {
   const handleLoginSuccess = (user) => {
     setCurrentUser(user);
     setIsAuthenticated(true);
-    showToast(`Welcome back, ${user?.name || 'Administrator'}!`, 'success');
+    setCurrentTab(getFirstAllowedTab(user));
+    showToast(`Welcome back, ${user?.name || user?.username || 'User'}!`, 'success');
     triggerRefresh();
   };
 
@@ -347,6 +360,7 @@ export default function App() {
         setCollapsed={setSidebarCollapsed}
         isOpenMobile={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
+        currentUser={currentUser}
         onLogout={handleLogout}
       />
 
@@ -359,13 +373,13 @@ export default function App() {
           onLogout={handleLogout}
           onToggleMobileMenu={() => setMobileSidebarOpen(prev => !prev)}
           onQuickAction={
-            currentTab === 'employees'
+            currentTab === 'employees' && hasPermission(currentUser, 'employees', 'create')
               ? handleOpenAddEmployee
-              : currentTab === 'payroll'
+              : currentTab === 'payroll' && hasPermission(currentUser, 'payroll', 'create')
               ? () => handleOpenGenerateModal(null)
-              : currentTab === 'billing'
+              : currentTab === 'billing' && hasPermission(currentUser, 'billing', 'create')
               ? () => handleOpenCreateInvoice('invoice')
-              : currentTab === 'vehicles'
+              : currentTab === 'vehicles' && hasPermission(currentUser, 'vehicles', 'create')
               ? () => setVehicleCreateSignal(prev => prev + 1)
               : undefined
           }
@@ -408,35 +422,40 @@ export default function App() {
             </div>
           )}
 
-          {currentTab === 'dashboard' && (
+          {currentTab === 'dashboard' && hasPermission(currentUser, 'dashboard', 'view') && (
             <Dashboard
               companies={companies}
               refreshTrigger={refreshTrigger}
               onNavigate={setCurrentTab}
-              onCreateInvoice={handleOpenCreateInvoice}
+              onCreateInvoice={hasPermission(currentUser, 'billing', 'create') ? handleOpenCreateInvoice : undefined}
               onPreviewSlip={handlePreviewSlip}
               onPreviewInvoice={handleOpenPreviewInvoice}
+              currentUser={currentUser}
               showToast={showToast}
             />
           )}
 
-          {currentTab === 'employees' && (
+          {currentTab === 'employees' && hasPermission(currentUser, 'employees', 'view') && (
             <Employees
               onAddEmployee={handleOpenAddEmployee}
               onEditEmployee={handleOpenEditEmployee}
               onGenerateForEmployee={handleOpenGenerateModal}
               onOpenAnnualStatement={handleOpenAnnualStatement}
-              onOpenOccasionsCalendar={() => setCurrentTab('occasions')}
+              onOpenOccasionsCalendar={hasPermission(currentUser, 'occasions', 'view') ? () => setCurrentTab('occasions') : undefined}
+              canCreate={hasPermission(currentUser, 'employees', 'create')}
+              canEdit={hasPermission(currentUser, 'employees', 'edit')}
+              canDelete={hasPermission(currentUser, 'employees', 'delete')}
+              canGeneratePayroll={hasPermission(currentUser, 'payroll', 'create')}
               showToast={showToast}
               refreshTrigger={refreshTrigger}
             />
           )}
 
-          {currentTab === 'occasions' && (
+          {currentTab === 'occasions' && hasPermission(currentUser, 'occasions', 'view') && (
             <OccasionsCalendar
               employees={employees}
-              onEditEmployee={handleOpenEditEmployee}
-              onAddEmployee={handleOpenAddEmployee}
+              onEditEmployee={hasPermission(currentUser, 'occasions', 'edit') || hasPermission(currentUser, 'employees', 'edit') ? handleOpenEditEmployee : undefined}
+              onAddEmployee={hasPermission(currentUser, 'occasions', 'create') || hasPermission(currentUser, 'employees', 'create') ? handleOpenAddEmployee : undefined}
               onOpenTodayPopup={() => {
                 const matches = getTodaysOccasions(employees);
                 setTodayOccasions(matches);
@@ -445,7 +464,7 @@ export default function App() {
             />
           )}
 
-          {currentTab === 'payroll' && (
+          {currentTab === 'payroll' && hasPermission(currentUser, 'payroll', 'view') && (
             <Payroll
               employees={employees}
               companies={companies}
@@ -453,12 +472,14 @@ export default function App() {
               onOpenBulkModal={() => setIsBulkModalOpen(true)}
               onOpenAnnualStatement={handleOpenAnnualStatement}
               onPreviewSlip={handlePreviewSlip}
+              canCreate={hasPermission(currentUser, 'payroll', 'create')}
+              canDelete={hasPermission(currentUser, 'payroll', 'delete')}
               showToast={showToast}
               refreshTrigger={refreshTrigger}
             />
           )}
 
-          {currentTab === 'billing' && (
+          {currentTab === 'billing' && hasPermission(currentUser, 'billing', 'view') && (
             <Billing
               company={company}
               companies={companies}
@@ -467,35 +488,55 @@ export default function App() {
               onOpenCreateModal={handleOpenCreateInvoice}
               onOpenEditModal={handleOpenEditInvoice}
               onDocumentsChanged={triggerRefresh}
+              canCreate={hasPermission(currentUser, 'billing', 'create')}
+              canEdit={hasPermission(currentUser, 'billing', 'edit')}
+              canDelete={hasPermission(currentUser, 'billing', 'delete')}
               refreshTrigger={refreshTrigger}
             />
           )}
 
-          {currentTab === 'vendors' && (
+          {currentTab === 'vendors' && hasPermission(currentUser, 'vendors', 'view') && (
             <VendorPayments
               showToast={showToast}
               refreshTrigger={refreshTrigger}
+              canCreate={hasPermission(currentUser, 'vendors', 'create')}
+              canEdit={hasPermission(currentUser, 'vendors', 'edit')}
+              canDelete={hasPermission(currentUser, 'vendors', 'delete')}
             />
           )}
 
-          {currentTab === 'vehicles' && (
+          {currentTab === 'vehicles' && hasPermission(currentUser, 'vehicles', 'view') && (
             <Vehicles
               showToast={showToast}
               refreshTrigger={refreshTrigger}
               openCreateSignal={vehicleCreateSignal}
+              canCreate={hasPermission(currentUser, 'vehicles', 'create')}
+              canEdit={hasPermission(currentUser, 'vehicles', 'edit')}
+              canDelete={hasPermission(currentUser, 'vehicles', 'delete')}
               onOpenInsurancePopup={() => {
                 if (dueTodayVehicles.length > 0) setIsInsurancePopupOpen(true);
               }}
             />
           )}
 
-          {currentTab === 'settings' && (
+          {currentTab === 'settings' && hasPermission(currentUser, 'settings', 'view') && (
             <Settings
               showToast={showToast}
+              canCreate={hasPermission(currentUser, 'settings', 'create')}
+              canEdit={hasPermission(currentUser, 'settings', 'edit')}
+              canDelete={hasPermission(currentUser, 'settings', 'delete')}
               onCompanyUpdated={(updatedDefault, allList) => {
                 if (Array.isArray(allList)) setCompanies(allList);
                 if (updatedDefault) setCompany(updatedDefault);
               }}
+            />
+          )}
+
+          {currentTab === 'users' && isSuperAdmin(currentUser) && (
+            <UserManagement
+              currentUser={currentUser}
+              showToast={showToast}
+              refreshTrigger={refreshTrigger}
             />
           )}
 

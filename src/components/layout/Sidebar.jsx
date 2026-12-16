@@ -5,6 +5,7 @@
  */
 
 import React from 'react';
+import { hasPermission, isSuperAdmin } from '../../utils/permissions';
 import {
   LayoutDashboard,
   Users,
@@ -13,6 +14,7 @@ import {
   Wallet,
   Car,
   CalendarDays,
+  ShieldCheck,
   Building2,
   KeyRound,
   LogOut,
@@ -29,9 +31,10 @@ export default function Sidebar({
   setCollapsed,
   isOpenMobile,
   onCloseMobile,
+  currentUser,
   onLogout
 }) {
-  const navItems = [
+  const baseNavItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'employees', label: 'Employees', icon: Users },
     { id: 'occasions', label: 'Occasions Calendar', icon: CalendarDays },
@@ -39,7 +42,12 @@ export default function Sidebar({
     { id: 'billing', label: 'Quotations & Billing', icon: FileText },
     { id: 'vendors', label: 'Vendor Payment Record', icon: Wallet },
     { id: 'vehicles', label: 'Vehicle Management', icon: Car },
-    { id: 'settings', label: 'Company & Settings', icon: Building2 },
+    { id: 'settings', label: 'Company & Settings', icon: Building2 }
+  ];
+
+  const navItems = [
+    ...baseNavItems.filter(item => hasPermission(currentUser, item.id, 'view')),
+    ...(isSuperAdmin(currentUser) ? [{ id: 'users', label: 'User Management', icon: ShieldCheck }] : []),
     { id: 'change-password', label: 'Change Password', icon: KeyRound }
   ];
 

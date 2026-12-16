@@ -36,6 +36,9 @@ export default function Billing({
   onOpenCreateModal,
   onOpenEditModal,
   onDocumentsChanged,
+  canCreate = true,
+  canEdit = true,
+  canDelete = true,
   refreshTrigger
 }) {
   const [documents, setDocuments] = useState([]);
@@ -151,31 +154,33 @@ export default function Billing({
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          <button
-            className="btn btn-outline"
-            onClick={() => setIsRazorpayModalOpen(true)}
-            style={{ borderColor: '#3b82f6', color: '#1d4ed8', backgroundColor: '#eff6ff' }}
-            title="Accept customer payment via Razorpay and auto-generate GST invoice"
-          >
-            <CreditCard size={16} />
-            Razorpay Pay &amp; Auto-Bill
-          </button>
-          <button
-            className="btn btn-outline"
-            onClick={() => onOpenCreateModal && onOpenCreateModal('quotation')}
-          >
-            <Plus size={16} />
-            New Quotation
-          </button>
-          <button
-            className="btn btn-primary"
-            onClick={() => onOpenCreateModal && onOpenCreateModal('invoice')}
-          >
-            <Plus size={16} />
-            New Invoice / Bill
-          </button>
-        </div>
+        {canCreate && (
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+            <button
+              className="btn btn-outline"
+              onClick={() => setIsRazorpayModalOpen(true)}
+              style={{ borderColor: '#3b82f6', color: '#1d4ed8', backgroundColor: '#eff6ff' }}
+              title="Accept customer payment via Razorpay and auto-generate GST invoice"
+            >
+              <CreditCard size={16} />
+              Razorpay Pay &amp; Auto-Bill
+            </button>
+            <button
+              className="btn btn-outline"
+              onClick={() => onOpenCreateModal && onOpenCreateModal('quotation')}
+            >
+              <Plus size={16} />
+              New Quotation
+            </button>
+            <button
+              className="btn btn-primary"
+              onClick={() => onOpenCreateModal && onOpenCreateModal('invoice')}
+            >
+              <Plus size={16} />
+              New Invoice / Bill
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 2. Top Stats Overview */}
@@ -513,6 +518,7 @@ export default function Billing({
                       <td style={{ textAlign: 'center' }}>
                         <select
                           value={doc.status || 'draft'}
+                          disabled={!canEdit}
                           onChange={(e) => handleStatusChange(doc.id, e.target.value)}
                           style={{
                             fontSize: '11px',
@@ -530,7 +536,8 @@ export default function Billing({
                               doc.status === 'accepted' ? '#6b21a8' :
                               doc.status === 'sent' ? '#1e40af' :
                               doc.status === 'unpaid' ? '#9a3412' : '#475569',
-                            cursor: 'pointer'
+                            cursor: canEdit ? 'pointer' : 'not-allowed',
+                            opacity: canEdit ? 1 : 0.78
                           }}
                         >
                           {isQuotation ? (
@@ -564,7 +571,7 @@ export default function Billing({
                           </button>
 
                           {/* Convert to Invoice if Quotation */}
-                          {isQuotation && doc.status !== 'accepted' && (
+                          {canCreate && isQuotation && doc.status !== 'accepted' && (
                             <button
                               className="icon-btn"
                               style={{ color: '#2563eb' }}
@@ -576,23 +583,27 @@ export default function Billing({
                           )}
 
                           {/* Edit */}
-                          <button
-                            className="icon-btn"
-                            onClick={() => onOpenEditModal && onOpenEditModal(doc)}
-                            title="Edit"
-                          >
-                            <Edit size={15} />
-                          </button>
+                          {canEdit && (
+                            <button
+                              className="icon-btn"
+                              onClick={() => onOpenEditModal && onOpenEditModal(doc)}
+                              title="Edit"
+                            >
+                              <Edit size={15} />
+                            </button>
+                          )}
 
                           {/* Delete */}
-                          <button
-                            className="icon-btn"
-                            style={{ color: 'var(--color-danger)' }}
-                            onClick={() => handleDelete(doc.id, doc.doc_number)}
-                            title="Delete"
-                          >
-                            <Trash2 size={15} />
-                          </button>
+                          {canDelete && (
+                            <button
+                              className="icon-btn"
+                              style={{ color: 'var(--color-danger)' }}
+                              onClick={() => handleDelete(doc.id, doc.doc_number)}
+                              title="Delete"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

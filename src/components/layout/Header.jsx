@@ -25,6 +25,7 @@ export default function Header({
     vendors: { title: 'Vendor Payment Record', subtitle: 'Save vendor payment records and download formatted PDFs' },
     vehicles: { title: 'Vehicle Management', subtitle: 'Manage Vehicle Name, Number, Insurance Renewal Date, Service Renewal Date & Photos' },
     settings: { title: 'Company & System Settings', subtitle: 'Configure company letterhead, tax identifiers, and MySQL connection' },
+    users: { title: 'User & Permission Management', subtitle: 'Super Admin control panel for creating user logins and module permissions' },
     'change-password': { title: 'Security & Password Management', subtitle: 'Manage software administrative access and update your credentials' }
   };
 
@@ -85,21 +86,21 @@ export default function Header({
         )}
 
         {/* Quick Action Button */}
-        {currentTab === 'employees' && (
+        {currentTab === 'employees' && onQuickAction && (
           <button className="btn btn-primary header-action-btn" onClick={onQuickAction}>
             <Plus size={16} />
             <span className="btn-label-text">Add Employee</span>
           </button>
         )}
 
-        {currentTab === 'payroll' && (
+        {currentTab === 'payroll' && onQuickAction && (
           <button className="btn btn-primary header-action-btn" onClick={onQuickAction}>
             <Plus size={16} />
             <span className="btn-label-text">Issue Payslip</span>
           </button>
         )}
 
-        {currentTab === 'billing' && (
+        {currentTab === 'billing' && onQuickAction && (
           <button className="btn btn-primary header-action-btn" onClick={onQuickAction}>
             <Plus size={16} />
             <span className="btn-label-text">New Invoice</span>

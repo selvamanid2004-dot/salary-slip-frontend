@@ -69,7 +69,7 @@ export const authService = {
    * @param {string} password
    * @param {boolean} [forceLogout=false]
    */
-  async login(username, password, forceLogout = false) {
+  async login(username, password, forceLogout = false, loginType = '') {
     const deviceId = this.getDeviceId();
     const deviceName = this.getDeviceName();
 
@@ -80,14 +80,15 @@ export const authService = {
         password,
         deviceId,
         deviceName,
-        forceLogout
+        forceLogout,
+        loginType
       }
     });
 
     if (res?.token) {
       // Store in sessionStorage so closing the browser/software wipes it automatically
       sessionStorage.setItem(SESSION_TOKEN_KEY, res.token);
-      sessionStorage.setItem(SESSION_USER_KEY, JSON.stringify(res.user || { username, name: 'Administrator' }));
+      sessionStorage.setItem(SESSION_USER_KEY, JSON.stringify(res.user || { username, name: 'Administrator', role: 'user' }));
     }
 
     return res;

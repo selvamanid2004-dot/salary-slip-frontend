@@ -33,6 +33,8 @@ export default function Payroll({
   onOpenBulkModal,
   onOpenAnnualStatement,
   onPreviewSlip,
+  canCreate = true,
+  canDelete = true,
   showToast,
   refreshTrigger
 }) {
@@ -240,26 +242,30 @@ export default function Payroll({
                 </button>
               )}
 
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={onOpenBulkModal}
-                title="Batch generate payslips for all active employees"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-              >
-                <Users size={15} />
-                Run Monthly Payroll
-              </button>
+              {canCreate && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={onOpenBulkModal}
+                    title="Batch generate payslips for all active employees"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                  >
+                    <Users size={15} />
+                    Run Monthly Payroll
+                  </button>
 
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={onOpenGenerateModal}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-              >
-                <Plus size={16} />
-                Issue Payslip
-              </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={onOpenGenerateModal}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                  >
+                    <Plus size={16} />
+                    Issue Payslip
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>

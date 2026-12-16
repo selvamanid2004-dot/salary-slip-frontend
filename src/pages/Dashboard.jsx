@@ -32,6 +32,7 @@ import { payrollService } from '../services/payrollService';
 import { invoiceService } from '../services/invoiceService';
 import { vehicleService } from '../services/vehicleService';
 import { formatCurrency, getMonthName, formatDate } from '../utils/formatters';
+import { hasPermission } from '../utils/permissions';
 
 function formatCompactInr(amount) {
   const n = Number(amount) || 0;
@@ -48,6 +49,7 @@ export default function Dashboard({
   onCreateInvoice,
   onPreviewSlip,
   onPreviewInvoice,
+  currentUser,
   showToast
 }) {
   const [selectedCompanyId, setSelectedCompanyId] = useState('all');
@@ -119,17 +121,22 @@ export default function Dashboard({
     try {
       setLoading(true);
       const compParam = selectedCompanyId && selectedCompanyId !== 'all' ? selectedCompanyId : undefined;
+      const canEmployees = hasPermission(currentUser, 'employees', 'view');
+      const canPayroll = hasPermission(currentUser, 'payroll', 'view');
+      const canBilling = hasPermission(currentUser, 'billing', 'view');
+      const canVehicles = hasPermission(currentUser, 'vehicles', 'view');
+
       const [empStats, payrollSum, slips, salesRes, docsRes, vehSummary] = await Promise.all([
-        employeeService.getStats(),
-        payrollService.getSummary({ month: currentMonth, year: currentYear, company_id: compParam }),
-        payrollService.getPayrolls({ limit: 5, company_id: compParam }),
+        canEmployees ? employeeService.getStats().catch(() => null) : employeeService.getStats().catch(() => null),
+        canPayroll ? payrollService.getSummary({ month: currentMonth, year: currentYear, company_id: compParam }).catch(() => null) : Promise.resolve(null),
+        canPayroll ? payrollService.getPayrolls({ limit: 5, company_id: compParam }).catch(() => []) : Promise.resolve([]),
         invoiceService.getSalesSummary({ company_id: selectedCompanyId }).catch(() => null),
         invoiceService.getDocuments({ company_id: selectedCompanyId }).catch(() => []),
-        vehicleService.getSummary(selectedCompanyId).catch(() => null)
+        canVehicles ? vehicleService.getSummary(selectedCompanyId).catch(() => null) : vehicleService.getSummary(selectedCompanyId).catch(() => null)
       ]);
 
-      setStats(empStats);
-      setPayrollSummary(payrollSum);
+      if (empStats) setStats(empStats);
+      if (payrollSum) setPayrollSummary(payrollSum);
       setRecentSlips((slips || []).slice(0, 5));
       if (salesRes) setSalesSummary(salesRes);
       setCompanyDocs(Array.isArray(docsRes) ? docsRes : []);

@@ -16,6 +16,10 @@ export default function Employees({
   onGenerateForEmployee,
   onOpenAnnualStatement,
   onOpenOccasionsCalendar,
+  canCreate = true,
+  canEdit = true,
+  canDelete = true,
+  canGeneratePayroll = true,
   showToast,
   refreshTrigger
 }) {
@@ -85,10 +89,12 @@ export default function Employees({
                   Occasions Calendar
                 </button>
               )}
-              <button className="btn btn-primary" onClick={onAddEmployee}>
-                <Plus size={16} />
-                Add Employee
-              </button>
+              {canCreate && (
+                <button className="btn btn-primary" onClick={onAddEmployee}>
+                  <Plus size={16} />
+                  Add Employee
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -210,14 +216,16 @@ export default function Employees({
                       </td>
                       <td>
                         <div className="actions-cell">
-                          <button
-                            className="btn btn-outline btn-sm"
-                            onClick={() => onGenerateForEmployee(emp)}
-                            title="Generate Salary Slip for this employee"
-                          >
-                            <FileText size={13} />
-                            Issue Slip
-                          </button>
+                          {canGeneratePayroll && (
+                            <button
+                              className="btn btn-outline btn-sm"
+                              onClick={() => onGenerateForEmployee(emp)}
+                              title="Generate Salary Slip for this employee"
+                            >
+                              <FileText size={13} />
+                              Issue Slip
+                            </button>
+                          )}
                           {onOpenAnnualStatement && (
                             <button
                               className="icon-btn"
@@ -228,20 +236,24 @@ export default function Employees({
                               <FileSpreadsheet size={15} />
                             </button>
                           )}
-                          <button
-                            className="icon-btn"
-                            onClick={() => onEditEmployee(emp)}
-                            title="Edit Employee"
-                          >
-                            <Edit size={14} />
-                          </button>
-                          <button
-                            className="icon-btn danger"
-                            onClick={() => handleDelete(emp.id, empName)}
-                            title="Delete Employee"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          {canEdit && (
+                            <button
+                              className="icon-btn"
+                              onClick={() => onEditEmployee(emp)}
+                              title="Edit Employee"
+                            >
+                              <Edit size={14} />
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              className="icon-btn danger"
+                              onClick={() => handleDelete(emp.id, empName)}
+                              title="Delete Employee"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

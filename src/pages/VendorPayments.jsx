@@ -109,13 +109,19 @@ function getStatusBadgeStyle(rec) {
   return { bg: '#fffbeb', color: '#b45309', border: '#fde68a', label: 'Pending' };
 }
 
-export default function VendorPayments({ showToast, refreshTrigger }) {
+export default function VendorPayments({
+  showToast,
+  refreshTrigger,
+  canCreate = true,
+  canEdit = true,
+  canDelete = true
+}) {
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [editingExistingBills, setEditingExistingBills] = useState([]);
-  const [showForm, setShowForm] = useState(true);
+  const [showForm, setShowForm] = useState(canCreate);
   const [formData, setFormData] = useState(createEmptyForm);
 
   // Search & Filter states
@@ -664,14 +670,16 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
             Track complete vendor profiles, transaction & due date timelines, installment history, and download detailed PDF records
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-outline"
-          onClick={() => setShowForm(prev => !prev)}
-        >
-          {showForm ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          {showForm ? 'Collapse Entry Form' : (editingId ? 'Show Edit Form' : 'New Vendor Transaction')}
-        </button>
+        {(editingId ? canEdit : canCreate) && (
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={() => setShowForm(prev => !prev)}
+          >
+            {showForm ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            {showForm ? 'Collapse Entry Form' : (editingId ? 'Show Edit Form' : 'New Vendor Transaction')}
+          </button>
+        )}
       </div>
 
       {/* KPI Summary Strip */}
@@ -731,7 +739,7 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
       </div>
 
       {/* Organized Vendor & Transaction Entry Form */}
-      {showForm && (
+      {showForm && (editingId ? canEdit : canCreate) && (
         <div className="card" style={{ marginBottom: '24px' }}>
           <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>
@@ -1666,7 +1674,7 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
                           >
                             <Eye size={15} />
                           </button>
-                          {rec.outstanding_balance > 0 && (
+                          {canEdit && rec.outstanding_balance > 0 && (
                             <button
                               type="button"
                               className="btn btn-outline btn-sm"
@@ -1685,23 +1693,27 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
                           >
                             <Download size={14} /> PDF
                           </button>
-                          <button
-                            type="button"
-                            className="icon-btn"
-                            onClick={() => handleEdit(rec)}
-                            title="Edit Record"
-                          >
-                            <Edit size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className="icon-btn"
-                            style={{ color: 'var(--color-danger)' }}
-                            onClick={() => handleDelete(rec)}
-                            title="Delete Record"
-                          >
-                            <Trash2 size={15} />
-                          </button>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              onClick={() => handleEdit(rec)}
+                              title="Edit Record"
+                            >
+                              <Edit size={15} />
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              style={{ color: 'var(--color-danger)' }}
+                              onClick={() => handleDelete(rec)}
+                              title="Delete Record"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -2015,16 +2027,18 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
                                   >
                                     <Download size={13} />
                                   </button>
-                                  <button
-                                    type="button"
-                                    className="icon-btn"
-                                    style={{ color: 'var(--color-danger)' }}
-                                    onClick={() => handleDeleteBill(detailRecord.id, bill)}
-                                    disabled={isBusy}
-                                    title="Delete Document"
-                                  >
-                                    <Trash2 size={14} />
-                                  </button>
+                                  {(canDelete || canEdit) && (
+                                    <button
+                                      type="button"
+                                      className="icon-btn"
+                                      style={{ color: 'var(--color-danger)' }}
+                                      onClick={() => handleDeleteBill(detailRecord.id, bill)}
+                                      disabled={isBusy}
+                                      title="Delete Document"
+                                    >
+                                      <Trash2 size={14} />
+                                    </button>
+                                  )}
                                 </div>
                               </td>
                             </tr>
@@ -2046,17 +2060,19 @@ export default function VendorPayments({ showToast, refreshTrigger }) {
                 <button type="button" className="btn btn-outline" onClick={() => setDetailRecord(null)}>
                   Close
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-outline"
-                  onClick={() => {
-                    const rec = detailRecord;
-                    setDetailRecord(null);
-                    handleEdit(rec);
-                  }}
-                >
-                  <Edit size={15} /> Edit Vendor Details
-                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => {
+                      const rec = detailRecord;
+                      setDetailRecord(null);
+                      handleEdit(rec);
+                    }}
+                  >
+                    <Edit size={15} /> Edit Vendor Details
+                  </button>
+                )}
                 <button type="button" className="btn btn-primary" onClick={() => handleDownloadPdf(detailRecord)}>
                   <Download size={15} /> Download Detailed PDF
                 </button>

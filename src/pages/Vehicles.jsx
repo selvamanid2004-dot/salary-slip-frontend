@@ -105,6 +105,9 @@ export default function Vehicles({
   showToast,
   refreshTrigger = 0,
   openCreateSignal = 0,
+  canCreate = true,
+  canEdit = true,
+  canDelete = true,
   onOpenInsurancePopup
 }) {
   const [vehicles, setVehicles] = useState([]);
@@ -352,10 +355,12 @@ export default function Vehicles({
                 </button>
               )}
 
-              <button type="button" className="btn btn-primary" onClick={openAddModal}>
-                <Plus size={16} />
-                Add Vehicle
-              </button>
+              {canCreate && (
+                <button type="button" className="btn btn-primary" onClick={openAddModal}>
+                  <Plus size={16} />
+                  Add Vehicle
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -420,10 +425,12 @@ export default function Vehicles({
             <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '0 0 18px 0' }}>
               Add your vehicle with Vehicle Name, Vehicle Number, Insurance Renewal Date, Service Renewal Date, and Vehicle Images.
             </p>
-            <button type="button" className="btn btn-primary" onClick={openAddModal}>
-              <Plus size={16} />
-              Add First Vehicle
-            </button>
+            {canCreate && (
+              <button type="button" className="btn btn-primary" onClick={openAddModal}>
+                <Plus size={16} />
+                Add First Vehicle
+              </button>
+            )}
           </div>
         </div>
       ) : (
@@ -600,24 +607,28 @@ export default function Vehicles({
                       <Eye size={14} />
                       View Photos
                     </button>
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
-                      onClick={() => openEditModal(v)}
-                      title="Edit Vehicle"
-                    >
-                      <Edit size={14} />
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
-                      style={{ color: 'var(--color-danger)', borderColor: '#fecaca' }}
-                      onClick={() => handleDeleteVehicle(v)}
-                      title="Delete Vehicle"
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={() => openEditModal(v)}
+                        title="Edit Vehicle"
+                      >
+                        <Edit size={14} />
+                        Edit
+                      </button>
+                    )}
+                    {canDelete && (
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        style={{ color: 'var(--color-danger)', borderColor: '#fecaca' }}
+                        onClick={() => handleDeleteVehicle(v)}
+                        title="Delete Vehicle"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -853,18 +864,20 @@ export default function Vehicles({
                 </div>
               </div>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  onClick={() => {
-                    const target = viewingVehicle;
-                    setViewingVehicle(null);
-                    openEditModal(target);
-                  }}
-                >
-                  <Edit size={13} />
-                  Edit / Upload Images
-                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => {
+                      const target = viewingVehicle;
+                      setViewingVehicle(null);
+                      openEditModal(target);
+                    }}
+                  >
+                    <Edit size={13} />
+                    Edit / Upload Images
+                  </button>
+                )}
                 <button type="button" className="icon-btn" onClick={() => setViewingVehicle(null)}>
                   <X size={18} />
                 </button>
