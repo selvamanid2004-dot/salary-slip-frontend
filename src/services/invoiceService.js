@@ -121,9 +121,12 @@ export const invoiceService = {
   /**
    * Fetch next available document number
    */
-  async getNextNumber(docType = 'invoice', issueDate = '') {
+  async getNextNumber(docType = 'invoice', issueDate = '', companyId = null) {
     const params = new URLSearchParams({ type: docType });
     if (issueDate) params.append('issue_date', issueDate);
+    if (companyId !== undefined && companyId !== null && String(companyId).trim() !== '' && companyId !== 'all') {
+      params.append('company_id', String(companyId));
+    }
     const res = await apiRequest(`/billing/next-number?${params.toString()}`);
     return res.data?.next_number;
   },

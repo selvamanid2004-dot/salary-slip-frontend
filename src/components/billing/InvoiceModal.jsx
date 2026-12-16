@@ -134,7 +134,7 @@ export default function InvoiceModal({
   const selectedCompanyObj = companyOptions.find(c => Number(c.id) === Number(selectedCompanyId))
     || defaultCompanyObj;
 
-  const handleCompanyChange = (newCompanyId) => {
+  const handleCompanyChange = async (newCompanyId) => {
     setSelectedCompanyId(newCompanyId);
     const chosen = companyOptions.find(c => Number(c.id) === Number(newCompanyId));
     if (chosen) {
@@ -145,24 +145,38 @@ export default function InvoiceModal({
       setBankHolder(chosen.bank_account_holder || chosen.company_name || '');
       setBankUpi(chosen.bank_upi_id || '');
     }
+    if (!editingInvoice) {
+      const nextNum = await fetchNextDocumentNumber(docType, issueDate, newCompanyId);
+      setDocNumber(nextNum);
+    }
   };
 
-  // Fetch next available sequential number starting from 001 (AP/YYYY-YYYY/001 Indian FY)
-  const fetchNextDocumentNumber = async (targetDocType, targetIssueDate) => {
+  // Fetch next available sequential number isolated per company (e.g. AP/2026-2027/001, IPO/2026-2027/001)
+  const fetchNextDocumentNumber = async (targetDocType, targetIssueDate, targetCompanyId = null) => {
+    const resolvedCompId = targetCompanyId || selectedCompanyId || defaultCompanyObj?.id || null;
+    const chosenComp = companyOptions.find(c => Number(c.id) === Number(resolvedCompId)) || defaultCompanyObj;
+    const docPrefix = String(chosenComp?.doc_number_prefix || 'AP').trim().toUpperCase() || 'AP';
     const fy = getIndianFinancialYear(targetIssueDate);
-    const fyPrefix = `AP/${fy}/`;
+    const fyPrefix = `${docPrefix}/${fy}/`;
+    const escapedPrefix = docPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const escapedFy = fy.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = new RegExp(`^AP/${escapedFy}/(\\d+)$`, 'i');
+    const regex = new RegExp(`^${escapedPrefix}/${escapedFy}/(\\d+)$`, 'i');
 
     try {
-      const [apiNext, existingDocs] = await Promise.all([
-        invoiceService.getNextNumber(targetDocType, targetIssueDate).catch(() => null),
-        invoiceService.getDocuments({ doc_type: targetDocType }).catch(() => null)
-      ]);
+      const apiNext = await invoiceService.getNextNumber(targetDocType, targetIssueDate, resolvedCompId).catch(() => null);
+      if (apiNext) {
+        return apiNext;
+      }
+
+      const existingDocs = await invoiceService.getDocuments({
+        doc_type: targetDocType,
+        company_id: resolvedCompId || undefined
+      }).catch(() => null);
 
       if (Array.isArray(existingDocs)) {
         const usedNumbers = new Set();
         for (const doc of existingDocs) {
+          if (resolvedCompId && Number(doc.company_id) !== Number(resolvedCompId)) continue;
           const m = doc.doc_number && String(doc.doc_number).trim().match(regex);
           if (m) {
             const val = parseInt(m[1], 10);
@@ -174,10 +188,6 @@ export default function InvoiceModal({
           candidate++;
         }
         return `${fyPrefix}${String(candidate).padStart(3, '0')}`;
-      }
-
-      if (apiNext && regex.test(apiNext)) {
-        return apiNext;
       }
     } catch {
       // Fallback below
@@ -397,7 +407,7 @@ export default function InvoiceModal({
       setNotes(currentDocType === 'quotation' ? 'Quotation valid for 30 calendar days from issue date.' : '');
       setTermsList(['']);
 
-      const nextNum = await fetchNextDocumentNumber(currentDocType, todayDate);
+      const nextNum = await fetchNextDocumentNumber(currentDocType, todayDate, defaultCompanyObj?.id);
       setDocNumber(nextNum);
     }
   };
@@ -405,12 +415,13 @@ export default function InvoiceModal({
   // Switch doc type on toggle (assigns sequential number when converting between Quotation and Invoice)
   const handleDocTypeChange = async (newType) => {
     setDocType(newType);
+    const activeCompId = selectedCompanyId || selectedCompanyObj?.id || defaultCompanyObj?.id;
     if (!editingInvoice) {
-      const nextNum = await fetchNextDocumentNumber(newType, issueDate);
+      const nextNum = await fetchNextDocumentNumber(newType, issueDate, activeCompId);
       setDocNumber(nextNum);
       setStatus(newType === 'quotation' ? 'draft' : 'unpaid');
     } else if (newType !== editingInvoice.doc_type) {
-      const nextNum = await fetchNextDocumentNumber(newType, issueDate);
+      const nextNum = await fetchNextDocumentNumber(newType, issueDate, activeCompId);
       setDocNumber(nextNum);
       if (newType === 'invoice') {
         if (['draft', 'sent', 'accepted', 'declined'].includes(status)) {
@@ -432,7 +443,8 @@ export default function InvoiceModal({
     const nextFy = getIndianFinancialYear(newDate);
     setIssueDate(newDate);
     if (!editingInvoice && prevFy !== nextFy) {
-      const nextNum = await fetchNextDocumentNumber(docType, newDate);
+      const activeCompId = selectedCompanyId || selectedCompanyObj?.id || defaultCompanyObj?.id;
+      const nextNum = await fetchNextDocumentNumber(docType, newDate, activeCompId);
       setDocNumber(nextNum);
     }
   };

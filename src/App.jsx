@@ -374,6 +374,7 @@ export default function App() {
               refreshTrigger={refreshTrigger}
               onNavigate={setCurrentTab}
               onPreviewSlip={handlePreviewSlip}
+              onPreviewInvoice={handleOpenPreviewInvoice}
               showToast={showToast}
             />
           )}

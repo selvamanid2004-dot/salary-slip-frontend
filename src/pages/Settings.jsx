@@ -28,6 +28,7 @@ import { checkServerHealth } from '../services/api';
 const EMPTY_FORM_STATE = {
   id: null,
   company_name: '',
+  doc_number_prefix: '',
   tagline: '',
   registered_address: '',
   corporate_address: '',
@@ -56,6 +57,7 @@ function mapCompanyToForm(company) {
   return {
     id: company.id || null,
     company_name: company.company_name || '',
+    doc_number_prefix: company.doc_number_prefix || '',
     tagline: company.tagline || '',
     registered_address: regAddr,
     corporate_address: company.corporate_address || '',
@@ -422,6 +424,11 @@ export default function Settings({ showToast, onCompanyUpdated }) {
                           </div>
 
                           <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '3px', lineHeight: 1.4 }}>
+                            {comp.doc_number_prefix && (
+                              <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#1d4ed8', marginRight: '6px' }}>
+                                Prefix: {comp.doc_number_prefix}
+                              </span>
+                            )}
                             {comp.gst_number ? `GSTIN: ${comp.gst_number}` : 'No GSTIN set'}
                             {comp.mobile_number || comp.phone ? ` • ${comp.mobile_number || comp.phone}` : ''}
                           </div>
@@ -655,7 +662,7 @@ export default function Settings({ showToast, onCompanyUpdated }) {
 
               <div className="form-group">
                 <label className="form-label">
-                  Registered Office <span className="req">*</span>
+                  Registered Office
                 </label>
                 <textarea
                   rows={2}
@@ -664,7 +671,6 @@ export default function Settings({ showToast, onCompanyUpdated }) {
                   value={formData.registered_address}
                   onChange={handleChange}
                   placeholder="e.g. Tower 4, Cyber City Phase 2, Gurugram, Haryana - 122002"
-                  required
                 />
               </div>
             </div>
@@ -673,7 +679,7 @@ export default function Settings({ showToast, onCompanyUpdated }) {
             <div className="form-row">
               <div className="form-group">
                 <label className="form-label">
-                  Mobile / Phone Number <span className="req">*</span>
+                  Mobile / Phone Number
                 </label>
                 <input
                   type="text"
@@ -682,7 +688,6 @@ export default function Settings({ showToast, onCompanyUpdated }) {
                   value={formData.mobile_number}
                   onChange={handleChange}
                   placeholder="e.g. +91 98765 43210"
-                  required
                 />
               </div>
 
@@ -699,9 +704,26 @@ export default function Settings({ showToast, onCompanyUpdated }) {
               </div>
             </div>
 
-            {/* GST Number & Default Toggle */}
-            <div className="form-row" style={{ marginBottom: '20px', alignItems: 'end' }}>
-              <div className="form-group" style={{ marginBottom: 0 }}>
+            {/* Invoice/Quotation Number Prefix & GST Number */}
+            <div className="form-row">
+              <div className="form-group">
+                <label className="form-label">Invoice / Quotation Number Prefix</label>
+                <input
+                  type="text"
+                  name="doc_number_prefix"
+                  className="form-control"
+                  value={formData.doc_number_prefix}
+                  onChange={(e) =>
+                    setFormData(prev => ({
+                      ...prev,
+                      doc_number_prefix: e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12)
+                    }))
+                  }
+                  placeholder="e.g. AP, IPO, EM (creates PREFIX/2026-2027/001)"
+                />
+              </div>
+
+              <div className="form-group">
                 <label className="form-label">Company GSTIN (for GST Invoices & Bills)</label>
                 <input
                   type="text"
@@ -712,31 +734,32 @@ export default function Settings({ showToast, onCompanyUpdated }) {
                   placeholder="e.g. 07AAAAA0000A1Z5"
                 />
               </div>
+            </div>
 
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    padding: '9px 12px',
-                    borderRadius: '8px',
-                    border: '1px solid var(--border-color)',
-                    backgroundColor: '#f8fafc',
-                    cursor: 'pointer',
-                    fontSize: '13px',
-                    fontWeight: 600
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    name="is_default"
-                    checked={Boolean(formData.is_default)}
-                    onChange={handleChange}
-                  />
-                  Set as Default Company Profile
-                </label>
-              </div>
+            {/* Default Company Toggle */}
+            <div className="form-group" style={{ marginBottom: '20px' }}>
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '9px 14px',
+                  borderRadius: '8px',
+                  border: '1px solid var(--border-color)',
+                  backgroundColor: '#f8fafc',
+                  cursor: 'pointer',
+                  fontSize: '13px',
+                  fontWeight: 600
+                }}
+              >
+                <input
+                  type="checkbox"
+                  name="is_default"
+                  checked={Boolean(formData.is_default)}
+                  onChange={handleChange}
+                />
+                Set as Default Company Profile
+              </label>
             </div>
 
             {/* Company Bank Account Details */}

@@ -22,13 +22,15 @@ import {
   PieChart,
   Car,
   Bell,
-  AlertTriangle
+  AlertTriangle,
+  Building2,
+  Search
 } from 'lucide-react';
 import { employeeService } from '../services/employeeService';
 import { payrollService } from '../services/payrollService';
 import { invoiceService } from '../services/invoiceService';
 import { vehicleService } from '../services/vehicleService';
-import { formatCurrency, getMonthName } from '../utils/formatters';
+import { formatCurrency, getMonthName, formatDate } from '../utils/formatters';
 
 function formatCompactInr(amount) {
   const n = Number(amount) || 0;
@@ -43,9 +45,13 @@ export default function Dashboard({
   refreshTrigger = 0,
   onNavigate,
   onPreviewSlip,
+  onPreviewInvoice,
   showToast
 }) {
   const [selectedCompanyId, setSelectedCompanyId] = useState('all');
+  const [docListTab, setDocListTab] = useState('all'); // all, invoice, quotation
+  const [docSearch, setDocSearch] = useState('');
+  const [companyDocs, setCompanyDocs] = useState([]);
 
   const [salesSummary, setSalesSummary] = useState({
     productSalesAmount: 0,
@@ -82,36 +88,26 @@ export default function Dashboard({
 
   useEffect(() => {
     loadDashboardData();
-  }, [refreshTrigger]);
-
-  useEffect(() => {
-    loadSalesMetrics();
   }, [selectedCompanyId, refreshTrigger]);
-
-  const loadSalesMetrics = async () => {
-    try {
-      const salesRes = await invoiceService.getSalesSummary({ company_id: selectedCompanyId });
-      if (salesRes) setSalesSummary(salesRes);
-    } catch (err) {
-      console.error('Failed to load sales summary:', err);
-    }
-  };
 
   const loadDashboardData = async () => {
     try {
       setLoading(true);
-      const [empStats, payrollSum, slips, salesRes, vehSummary] = await Promise.all([
+      const compParam = selectedCompanyId && selectedCompanyId !== 'all' ? selectedCompanyId : undefined;
+      const [empStats, payrollSum, slips, salesRes, docsRes, vehSummary] = await Promise.all([
         employeeService.getStats(),
-        payrollService.getSummary({ month: currentMonth, year: currentYear }),
-        payrollService.getPayrolls({ limit: 5 }),
+        payrollService.getSummary({ month: currentMonth, year: currentYear, company_id: compParam }),
+        payrollService.getPayrolls({ limit: 5, company_id: compParam }),
         invoiceService.getSalesSummary({ company_id: selectedCompanyId }).catch(() => null),
-        vehicleService.getSummary().catch(() => null)
+        invoiceService.getDocuments({ company_id: selectedCompanyId }).catch(() => []),
+        vehicleService.getSummary(selectedCompanyId).catch(() => null)
       ]);
 
       setStats(empStats);
       setPayrollSummary(payrollSum);
-      setRecentSlips(slips.slice(0, 5));
+      setRecentSlips((slips || []).slice(0, 5));
       if (salesRes) setSalesSummary(salesRes);
+      setCompanyDocs(Array.isArray(docsRes) ? docsRes : []);
       if (vehSummary) setVehicleSummary(vehSummary);
     } catch (err) {
       showToast('Failed to load dashboard statistics', 'error');
@@ -119,6 +115,24 @@ export default function Dashboard({
       setLoading(false);
     }
   };
+
+  const activeSelectedCompany = selectedCompanyId !== 'all'
+    ? companies.find(c => Number(c.id) === Number(selectedCompanyId)) || null
+    : null;
+
+  const filteredCompanyDocs = companyDocs.filter((doc) => {
+    if (docListTab !== 'all' && doc.doc_type !== docListTab) return false;
+    if (docSearch && docSearch.trim()) {
+      const q = docSearch.trim().toLowerCase();
+      return (
+        (doc.doc_number && doc.doc_number.toLowerCase().includes(q)) ||
+        (doc.client_name && doc.client_name.toLowerCase().includes(q)) ||
+        (doc.client_company && doc.client_company.toLowerCase().includes(q)) ||
+        (doc.company_name && doc.company_name.toLowerCase().includes(q))
+      );
+    }
+    return true;
+  });
 
   const salesChartItems = [
     {
@@ -180,7 +194,151 @@ export default function Dashboard({
 
   return (
     <div className="animate-fade-in">
-      {/* 0. Sales & Billing Overview Section */}
+      {/* 0. Global Dashboard Company Selector */}
+      <div
+        className="card"
+        style={{
+          marginBottom: '20px',
+          borderLeft: '4px solid var(--color-primary)'
+        }}
+      >
+        <div className="card-body" style={{ padding: '14px 18px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <div
+                style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '8px',
+                  backgroundColor: '#eff6ff',
+                  color: '#2563eb',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}
+              >
+                <Building2 size={18} />
+              </div>
+              <div>
+                <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-main)' }}>
+                  {activeSelectedCompany
+                    ? `Viewing Dashboard: ${activeSelectedCompany.company_name}`
+                    : 'Viewing Dashboard: All Companies (Combined)'}
+                </div>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                  {activeSelectedCompany
+                    ? `Showing only ${activeSelectedCompany.company_name} invoices, quotations, numbering (${activeSelectedCompany.doc_number_prefix || 'DOC'}/...), & analytics`
+                    : 'Select a specific company to view isolated invoice counts, quotations, numbering sequences, and sales'}
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <select
+                className="form-select"
+                style={{ minWidth: '230px', fontWeight: 600 }}
+                value={selectedCompanyId}
+                onChange={(e) => setSelectedCompanyId(e.target.value)}
+                aria-label="Select Company for Dashboard"
+              >
+                <option value="all">All Companies (Combined)</option>
+                {companies.map((c) => (
+                  <option key={c.id} value={String(c.id)}>
+                    {c.company_name} ({c.doc_number_prefix || 'DOC'})
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => onNavigate('billing')}
+              >
+                Open Billing
+                <ArrowUpRight size={14} />
+              </button>
+            </div>
+          </div>
+
+          {companies.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: '12px', paddingTop: '10px', borderTop: '1px solid var(--border-light)' }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${selectedCompanyId === 'all' ? 'btn-primary' : 'btn-outline'}`}
+                style={{ padding: '4px 11px', fontSize: '12px' }}
+                onClick={() => setSelectedCompanyId('all')}
+              >
+                All Companies
+              </button>
+              {companies.map((c) => {
+                const isSel = String(selectedCompanyId) === String(c.id);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`btn btn-sm ${isSel ? 'btn-primary' : 'btn-outline'}`}
+                    style={{ padding: '4px 11px', fontSize: '12px' }}
+                    onClick={() => setSelectedCompanyId(String(c.id))}
+                  >
+                    {c.company_name}
+                    {c.doc_number_prefix ? ` (${c.doc_number_prefix})` : ''}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Total Invoices & Total Quotations Count Strip */}
+      <div className="form-row" style={{ marginBottom: '20px' }}>
+        <div
+          className="stat-card"
+          style={{ borderLeft: '4px solid #4f46e5', cursor: 'pointer' }}
+          onClick={() => setDocListTab('invoice')}
+          title="Click to filter company document list to Invoices"
+        >
+          <div className="stat-info">
+            <span className="stat-label">
+              Total Number of Invoices Created {activeSelectedCompany ? `(${activeSelectedCompany.doc_number_prefix || activeSelectedCompany.company_name})` : ''}
+            </span>
+            <span className="stat-value" style={{ color: '#4338ca' }}>
+              {salesSummary.invoiceCount}
+            </span>
+            <span className="stat-subtext">
+              Bill Amount: <strong>{formatCurrency(salesSummary.billAmount)}</strong> • {salesSummary.paidInvoiceCount} paid
+            </span>
+          </div>
+          <div className="stat-icon-box stat-icon-purple">
+            <Receipt size={24} />
+          </div>
+        </div>
+
+        <div
+          className="stat-card"
+          style={{ borderLeft: '4px solid #d97706', cursor: 'pointer' }}
+          onClick={() => setDocListTab('quotation')}
+          title="Click to filter company document list to Quotations"
+        >
+          <div className="stat-info">
+            <span className="stat-label">
+              Total Number of Quotations Created {activeSelectedCompany ? `(${activeSelectedCompany.doc_number_prefix || activeSelectedCompany.company_name})` : ''}
+            </span>
+            <span className="stat-value" style={{ color: '#b45309' }}>
+              {salesSummary.quotationCount}
+            </span>
+            <span className="stat-subtext">
+              Quotation Amount: <strong>{formatCurrency(salesSummary.quotationAmount)}</strong>
+            </span>
+          </div>
+          <div className="stat-icon-box stat-icon-amber">
+            <FileSpreadsheet size={24} />
+          </div>
+        </div>
+      </div>
+
+      {/* 0b. Sales & Billing Revenue Heading */}
       <div
         style={{
           display: 'flex',
@@ -193,38 +351,11 @@ export default function Dashboard({
       >
         <div>
           <h2 style={{ fontSize: '18px', fontWeight: 700, margin: 0, color: 'var(--text-main)' }}>
-            Sales &amp; Billing Revenue
+            Sales &amp; Billing Revenue {activeSelectedCompany ? `— ${activeSelectedCompany.company_name}` : ''}
           </h2>
           <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)', margin: '2px 0 0 0' }}>
             Category-wise breakdown of Product Sales, IT Services, Total Bills, and Quotations
           </p>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          {companies.length > 1 && (
-            <select
-              className="form-select form-select-sm"
-              style={{ minWidth: '190px', height: '36px' }}
-              value={selectedCompanyId}
-              onChange={(e) => setSelectedCompanyId(e.target.value)}
-              title="Filter dashboard sales by company"
-            >
-              <option value="all">All Companies (Combined)</option>
-              {companies.map((c) => (
-                <option key={c.id} value={String(c.id)}>
-                  {c.company_name}
-                </option>
-              ))}
-            </select>
-          )}
-          <button
-            type="button"
-            className="btn btn-outline btn-sm"
-            onClick={() => onNavigate('billing')}
-          >
-            View Billing
-            <ArrowUpRight size={14} />
-          </button>
         </div>
       </div>
 
@@ -540,6 +671,169 @@ export default function Dashboard({
               </div>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Company-Specific Invoices & Quotations Details Section */}
+      <div className="card" style={{ marginBottom: '26px' }}>
+        <div className="card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
+          <div>
+            <h2>
+              {activeSelectedCompany
+                ? `${activeSelectedCompany.company_name} — Invoices & Quotations`
+                : 'All Companies — Invoices & Quotations'}
+            </h2>
+            <p>
+              {activeSelectedCompany
+                ? `Showing ${filteredCompanyDocs.length} document(s) created exclusively under ${activeSelectedCompany.company_name}`
+                : `Showing ${filteredCompanyDocs.length} document(s) across all companies`}
+            </p>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <div style={{ position: 'relative', minWidth: '190px' }}>
+              <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+              <input
+                type="text"
+                className="form-control form-control-sm"
+                style={{ paddingLeft: '30px' }}
+                placeholder="Search doc # or client..."
+                value={docSearch}
+                onChange={(e) => setDocSearch(e.target.value)}
+              />
+            </div>
+
+            <div className="billing-filter-pills">
+              <button
+                type="button"
+                className={`btn btn-sm ${docListTab === 'all' ? 'btn-primary' : 'btn-ghost'}`}
+                style={{ padding: '4px 10px', fontSize: '12px' }}
+                onClick={() => setDocListTab('all')}
+              >
+                All ({companyDocs.length})
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${docListTab === 'invoice' ? 'btn-primary' : 'btn-ghost'}`}
+                style={{ padding: '4px 10px', fontSize: '12px' }}
+                onClick={() => setDocListTab('invoice')}
+              >
+                Invoices ({salesSummary.invoiceCount})
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${docListTab === 'quotation' ? 'btn-primary' : 'btn-ghost'}`}
+                style={{ padding: '4px 10px', fontSize: '12px' }}
+                onClick={() => setDocListTab('quotation')}
+              >
+                Quotations ({salesSummary.quotationCount})
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="table-responsive">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Doc #</th>
+                <th>Type</th>
+                <th>Company</th>
+                <th>Client / Customer</th>
+                <th>Items / Services</th>
+                <th>Date</th>
+                <th style={{ textAlign: 'right' }}>Amount</th>
+                <th style={{ textAlign: 'center' }}>Status</th>
+                <th style={{ textAlign: 'right' }}>Preview</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan="9" style={{ textAlign: 'center', padding: '28px', color: 'var(--text-muted)' }}>
+                    Loading company documents...
+                  </td>
+                </tr>
+              ) : filteredCompanyDocs.length === 0 ? (
+                <tr>
+                  <td colSpan="9" style={{ textAlign: 'center', padding: '32px', color: 'var(--text-muted)' }}>
+                    No invoices or quotations found{activeSelectedCompany ? ` for ${activeSelectedCompany.company_name}` : ''}.
+                  </td>
+                </tr>
+              ) : (
+                filteredCompanyDocs.map((doc) => {
+                  const isQuotation = String(doc.doc_type || '').trim().toLowerCase() === 'quotation';
+                  let items = [];
+                  if (Array.isArray(doc.items)) items = doc.items;
+                  else if (typeof doc.items === 'string') {
+                    try { items = JSON.parse(doc.items); } catch { items = []; }
+                  }
+                  const firstTitle = items[0]?.service_title || items[0]?.product_name || 'Item';
+
+                  return (
+                    <tr key={doc.id}>
+                      <td>
+                        <span
+                          style={{ fontWeight: 700, color: 'var(--color-primary)', cursor: 'pointer' }}
+                          onClick={() => onPreviewInvoice && onPreviewInvoice(doc)}
+                        >
+                          {doc.doc_number}
+                        </span>
+                      </td>
+                      <td>
+                        <span
+                          style={{
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            padding: '2px 8px',
+                            borderRadius: '4px',
+                            backgroundColor: isQuotation ? '#fef3c7' : '#e0e7ff',
+                            color: isQuotation ? '#92400e' : '#3730a3'
+                          }}
+                        >
+                          {isQuotation ? 'Quotation' : 'Invoice'}
+                        </span>
+                      </td>
+                      <td style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                        {doc.company_name || '—'}
+                      </td>
+                      <td>
+                        <div style={{ fontWeight: 600, fontSize: '12.5px' }}>{doc.client_name}</div>
+                        {doc.client_company && (
+                          <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{doc.client_company}</div>
+                        )}
+                      </td>
+                      <td style={{ fontSize: '12px' }}>
+                        {firstTitle}
+                        {items.length > 1 && (
+                          <span style={{ color: 'var(--text-muted)' }}> (+{items.length - 1} more)</span>
+                        )}
+                      </td>
+                      <td style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                        {formatDate(doc.issue_date)}
+                      </td>
+                      <td style={{ textAlign: 'right', fontWeight: 700 }}>
+                        {formatCurrency(doc.grand_total || 0, doc.currency_symbol || '₹')}
+                      </td>
+                      <td style={{ textAlign: 'center', fontSize: '11.5px', textTransform: 'capitalize', fontWeight: 600 }}>
+                        {doc.status}
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          onClick={() => onPreviewInvoice && onPreviewInvoice(doc)}
+                        >
+                          <Eye size={13} />
+                          View
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 
