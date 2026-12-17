@@ -9,11 +9,12 @@ export const employeeService = {
   /**
    * Fetch all employees with optional search and department filters
    */
-  async getEmployees({ search = '', department = '', status = '' } = {}) {
+  async getEmployees({ search = '', department = '', status = '', location = '' } = {}) {
     const params = new URLSearchParams();
     if (search) params.append('search', search);
     if (department) params.append('department', department);
     if (status) params.append('status', status);
+    if (location) params.append('location', location);
 
     const query = params.toString() ? `?${params.toString()}` : '';
     const res = await apiRequest(`/employees${query}`);

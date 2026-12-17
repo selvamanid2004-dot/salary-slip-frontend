@@ -22,10 +22,11 @@ export default function EmployeeModal({ isOpen, onClose, employee, onSaved, show
     date_of_birth: '',
     wedding_anniversary: '',
     role: '',
-    department: 'Engineering',
-    basic_salary: 50000,
-    hra: 20000,
-    conveyance_allowance: 3000
+    department: 'Operations',
+    location: '',
+    basic_salary: 0,
+    hra: 0,
+    conveyance_allowance: 0
   };
 
   const [formData, setFormData] = useState(initialForm);
@@ -40,7 +41,8 @@ export default function EmployeeModal({ isOpen, onClose, employee, onSaved, show
         date_of_birth: employee.date_of_birth ? String(employee.date_of_birth).slice(0, 10) : '',
         wedding_anniversary: employee.wedding_anniversary ? String(employee.wedding_anniversary).slice(0, 10) : '',
         role: employee.role || employee.designation || '',
-        department: employee.department || 'Engineering',
+        department: employee.department || 'Operations',
+        location: employee.location || '',
         basic_salary: Number(employee.basic_salary) || 0,
         hra: Number(employee.hra !== undefined ? employee.hra : employee.rent_allowance) || 0,
         conveyance_allowance: Number(employee.conveyance_allowance !== undefined ? employee.conveyance_allowance : employee.medical_allowance) || 0
@@ -73,19 +75,30 @@ export default function EmployeeModal({ isOpen, onClose, employee, onSaved, show
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.employee_code.trim()) {
+    const cleanCode = String(formData.employee_code || '').trim().toUpperCase();
+    const cleanName = String(formData.employee_name || '').replace(/\s+/g, ' ').trim();
+    const cleanRole = String(formData.role || '').trim();
+    const cleanDept = String(formData.department || '').trim();
+    const cleanLocation = String(formData.location || '').trim();
+    const todayStr = new Date().toISOString().slice(0, 10);
+
+    if (!cleanCode) {
       showToast('Employee Code is required', 'error');
       return;
     }
-    if (!formData.employee_name.trim()) {
-      showToast('Employee Name is required', 'error');
+    if (!/^[A-Z0-9_-]{2,30}$/.test(cleanCode)) {
+      showToast('Employee Code must be 2–30 characters using only letters, numbers, hyphens, or underscores (no spaces)', 'error');
       return;
     }
-    if (!formData.role.trim()) {
-      showToast('Role is required', 'error');
+    if (cleanName.length < 2) {
+      showToast('Employee Name must be at least 2 characters', 'error');
       return;
     }
-    if (!formData.department.trim()) {
+    if (cleanRole.length < 2) {
+      showToast('Role / Designation must be at least 2 characters', 'error');
+      return;
+    }
+    if (!cleanDept) {
       showToast('Department is required', 'error');
       return;
     }
@@ -93,19 +106,48 @@ export default function EmployeeModal({ isOpen, onClose, employee, onSaved, show
       showToast('Date of Joining is required', 'error');
       return;
     }
+    if (formData.date_of_birth && formData.date_of_birth > todayStr) {
+      showToast('Date of Birth cannot be in the future', 'error');
+      return;
+    }
+    if (formData.wedding_anniversary) {
+      if (formData.wedding_anniversary > todayStr) {
+        showToast('Wedding Anniversary Date cannot be in the future', 'error');
+        return;
+      }
+      if (formData.date_of_birth && formData.wedding_anniversary <= formData.date_of_birth) {
+        showToast('Wedding Anniversary Date must be after Date of Birth', 'error');
+        return;
+      }
+    }
+    if (
+      Number(formData.basic_salary) < 0 ||
+      Number(formData.hra) < 0 ||
+      Number(formData.conveyance_allowance) < 0
+    ) {
+      showToast('Salary components cannot be negative', 'error');
+      return;
+    }
 
     try {
       setLoading(true);
       const payload = {
         ...formData,
+        employee_code: cleanCode,
+        employee_name: cleanName,
+        role: cleanRole,
+        location: cleanLocation,
         date_of_birth: formData.date_of_birth || null,
         wedding_anniversary: formData.wedding_anniversary || null,
-        designation: formData.role,
-        department: formData.department.trim(),
-        rent_allowance: formData.hra,
-        medical_allowance: formData.conveyance_allowance,
-        first_name: formData.employee_name.split(' ')[0] || formData.employee_name,
-        last_name: formData.employee_name.split(' ').slice(1).join(' ') || ''
+        designation: cleanRole,
+        department: cleanDept,
+        rent_allowance: Number(formData.hra) || 0,
+        medical_allowance: Number(formData.conveyance_allowance) || 0,
+        basic_salary: Number(formData.basic_salary) || 0,
+        hra: Number(formData.hra) || 0,
+        conveyance_allowance: Number(formData.conveyance_allowance) || 0,
+        first_name: cleanName.split(' ')[0] || cleanName,
+        last_name: cleanName.split(' ').slice(1).join(' ') || ''
       };
 
       if (employee?.id) {
@@ -230,16 +272,41 @@ export default function EmployeeModal({ isOpen, onClose, employee, onSaved, show
                   </div>
                 </div>
 
-                <div className="form-group" style={{ marginBottom: '16px' }}>
-                  <label className="form-label">Date of Joining <span className="req">*</span></label>
-                  <input
-                    type="date"
-                    name="date_of_joining"
-                    className="form-control"
-                    value={formData.date_of_joining}
-                    onChange={handleChange}
-                    required
-                  />
+                <div className="form-row" style={{ marginBottom: '16px' }}>
+                  <div className="form-group">
+                    <label className="form-label">Location / Branch</label>
+                    <input
+                      type="text"
+                      name="location"
+                      list="location-suggestions"
+                      className="form-control"
+                      value={formData.location}
+                      onChange={handleChange}
+                      placeholder="e.g. Chennai, Salem, Vellore"
+                    />
+                    <datalist id="location-suggestions">
+                      <option value="Chennai" />
+                      <option value="Salem" />
+                      <option value="Coimbatore" />
+                      <option value="Pondichery" />
+                      <option value="Kallakurichi" />
+                      <option value="Vellore" />
+                      <option value="Hosur" />
+                      <option value="Nagercoil" />
+                      <option value="Bangalore" />
+                    </datalist>
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Date of Joining <span className="req">*</span></label>
+                    <input
+                      type="date"
+                      name="date_of_joining"
+                      className="form-control"
+                      value={formData.date_of_joining}
+                      onChange={handleChange}
+                      required
+                    />
+                  </div>
                 </div>
 
                 {/* Special Occasions Dates */}

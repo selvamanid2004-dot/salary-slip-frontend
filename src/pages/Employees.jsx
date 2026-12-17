@@ -6,7 +6,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { Search, Plus, Edit, Trash2, FileText, FileSpreadsheet, Cake, Heart, CalendarDays } from 'lucide-react';
+import { Search, Plus, Edit, Trash2, FileText, FileSpreadsheet, Cake, Heart, CalendarDays, MapPin } from 'lucide-react';
 import { employeeService } from '../services/employeeService';
 import { formatCurrency, formatDate } from '../utils/formatters';
 
@@ -26,16 +26,18 @@ export default function Employees({
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [locationFilter, setLocationFilter] = useState('');
 
   useEffect(() => {
     loadEmployees();
-  }, [searchTerm, refreshTrigger]);
+  }, [searchTerm, locationFilter, refreshTrigger]);
 
   const loadEmployees = async () => {
     try {
       setLoading(true);
       const data = await employeeService.getEmployees({
-        search: searchTerm
+        search: searchTerm,
+        location: locationFilter
       });
       setEmployees(data);
     } catch (err) {
@@ -44,6 +46,15 @@ export default function Employees({
       setLoading(false);
     }
   };
+
+  const uniqueLocations = Array.from(
+    new Set(
+      (employees || [])
+        .map(e => String(e.location || '').trim())
+        .filter(Boolean)
+        .concat(['Chennai', 'Salem', 'Coimbatore', 'Pondichery', 'Kallakurichi', 'Vellore', 'Hosur', 'Nagercoil', 'Bangalore'])
+    )
+  ).sort();
 
   const handleDelete = async (id, name) => {
     if (window.confirm(`Are you sure you want to delete employee "${name}"? This will also remove associated payroll slips.`)) {
@@ -63,19 +74,34 @@ export default function Employees({
       <div className="card" style={{ marginBottom: '20px' }}>
         <div className="card-body" style={{ padding: '16px 20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', flexWrap: 'wrap' }}>
-            <div style={{ position: 'relative', flex: '1', minWidth: 'min(100%, 240px)' }}>
-              <Search
-                size={16}
-                style={{ position: 'absolute', left: '12px', top: '12px', color: 'var(--text-muted)' }}
-              />
-              <input
-                type="text"
-                className="form-control"
-                placeholder="Search by Employee Code, Name, Department, or Role..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                style={{ paddingLeft: '36px' }}
-              />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: '1', minWidth: 'min(100%, 280px)', flexWrap: 'wrap' }}>
+              <div style={{ position: 'relative', flex: '1', minWidth: 'min(100%, 220px)' }}>
+                <Search
+                  size={16}
+                  style={{ position: 'absolute', left: '12px', top: '12px', color: 'var(--text-muted)' }}
+                />
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="Search by Code, Name, Location, Department, or Role..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  style={{ paddingLeft: '36px' }}
+                />
+              </div>
+
+              <select
+                className="form-select"
+                value={locationFilter}
+                onChange={(e) => setLocationFilter(e.target.value)}
+                style={{ width: 'auto', minWidth: '165px' }}
+                aria-label="Filter by Location"
+              >
+                <option value="">All Locations</option>
+                {uniqueLocations.map(loc => (
+                  <option key={loc} value={loc}>{loc}</option>
+                ))}
+              </select>
             </div>
 
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
@@ -115,6 +141,7 @@ export default function Employees({
               <tr>
                 <th>Employee Code</th>
                 <th>Employee Name</th>
+                <th>Location</th>
                 <th>Department</th>
                 <th>Role</th>
                 <th>Date of Joining</th>
@@ -128,7 +155,7 @@ export default function Employees({
             <tbody>
               {employees.length === 0 ? (
                 <tr>
-                  <td colSpan="10" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
+                  <td colSpan="11" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
                     {loading ? 'Loading employees...' : 'No employees matched your search.'}
                   </td>
                 </tr>
@@ -191,6 +218,28 @@ export default function Employees({
                               </span>
                             )}
                           </div>
+                        )}
+                      </td>
+                      <td>
+                        {emp.location ? (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              fontSize: '11.5px',
+                              fontWeight: 600,
+                              padding: '3px 9px',
+                              borderRadius: '999px',
+                              background: '#eff6ff',
+                              color: '#1d4ed8',
+                              border: '1px solid #bfdbfe'
+                            }}
+                          >
+                            <MapPin size={11} /> {emp.location}
+                          </span>
+                        ) : (
+                          <span style={{ color: 'var(--text-muted)', fontSize: '12px' }}>—</span>
                         )}
                       </td>
                       <td>
