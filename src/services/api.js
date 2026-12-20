@@ -21,29 +21,38 @@ export function getApiOrigin() {
     return envUrl.replace(/\/+$/, '').replace(/\/api$/, '');
   }
 
-  // Primary shared cloud backend URL (Render API) to keep Desktop and Web 100% in sync
+  const LOCAL_BACKEND_URL = 'http://localhost:5000';
   const CLOUD_BACKEND_URL = 'https://salary-slip-backend-api.onrender.com';
 
-  // When running inside Electron desktop application, connect to the shared cloud backend
   if (typeof window !== 'undefined' && window.location) {
-    if (window.location.protocol === 'file:' || (window.navigator && window.navigator.userAgent.includes('Electron'))) {
-      return CLOUD_BACKEND_URL;
+    const { protocol, hostname, origin } = window.location;
+
+    // When running in local browser (run-locally.bat or dev server), use local backend
+    if (hostname === 'localhost' || hostname === '127.0.0.1') {
+      return origin && origin.endsWith(':5000') ? origin : LOCAL_BACKEND_URL;
+    }
+
+    // Inside Electron desktop application, connect to embedded local backend on port 5000
+    if (protocol === 'file:' || (window.navigator && window.navigator.userAgent.includes('Electron'))) {
+      return LOCAL_BACKEND_URL;
+    }
+
+    // Auto-detect Render deployment pair if hosted on Render
+    if (hostname) {
+      if (hostname.includes('-frontend.onrender.com')) {
+        return `https://${hostname.replace('-frontend.onrender.com', '-backend-api.onrender.com')}`;
+      }
+      if (hostname.includes('frontend') && hostname.endsWith('.onrender.com')) {
+        return CLOUD_BACKEND_URL;
+      }
+    }
+
+    if (origin && origin !== 'null') {
+      return origin;
     }
   }
 
-  // Auto-detect Render deployment pair if VITE_API_URL was omitted on Render
-  if (typeof window !== 'undefined' && window.location && window.location.hostname) {
-    const hostname = window.location.hostname;
-    // e.g. salary-slip-frontend.onrender.com -> https://salary-slip-backend-api.onrender.com
-    if (hostname.includes('-frontend.onrender.com')) {
-      return `https://${hostname.replace('-frontend.onrender.com', '-backend-api.onrender.com')}`;
-    }
-    if (hostname.includes('frontend') && hostname.endsWith('.onrender.com')) {
-      return CLOUD_BACKEND_URL;
-    }
-  }
-
-  return CLOUD_BACKEND_URL;
+  return LOCAL_BACKEND_URL;
 }
 
 /**
