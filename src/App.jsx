@@ -30,6 +30,7 @@ import VehicleInsurancePopupModal from './components/vehicle/VehicleInsurancePop
 import { employeeService } from './services/employeeService';
 import { companyService } from './services/companyService';
 import { vehicleService } from './services/vehicleService';
+import { invoiceService } from './services/invoiceService';
 import { authService } from './services/authService';
 import { checkServerHealth } from './services/api';
 import { getTodaysOccasions } from './utils/occasions';
@@ -165,10 +166,9 @@ export default function App() {
       const canReadEmployees = isSuperAdmin(user) || ['employees', 'occasions', 'payroll'].some(m => hasPermission(user, m, 'view'));
       const canReadVehicles = hasPermission(user, 'vehicles', 'view');
 
-      const [health, compListRes, singleCompRes, emps, vehiclesRes] = await Promise.all([
+      const [health, compListRes, emps, vehiclesRes] = await Promise.all([
         checkServerHealth().catch(() => null),
         canReadCompanies ? companyService.getCompanies().catch(() => null) : Promise.resolve(null),
-        canReadCompanies ? companyService.getCompany().catch(() => null) : Promise.resolve(null),
         canReadEmployees ? employeeService.getEmployees().catch(() => []) : Promise.resolve([]),
         canReadVehicles ? vehicleService.getVehicles().catch(() => ({ vehicles: [] })) : Promise.resolve({ vehicles: [] })
       ]);
@@ -187,10 +187,8 @@ export default function App() {
         }
       }
 
-      const resolvedList = Array.isArray(compListRes) && compListRes.length > 0
-        ? compListRes
-        : (singleCompRes ? [singleCompRes] : []);
-      const defaultComp = resolvedList.find(c => Number(c.is_default) === 1) || resolvedList[0] || singleCompRes || null;
+      const resolvedList = Array.isArray(compListRes) ? compListRes : [];
+      const defaultComp = resolvedList.find(c => Number(c.is_default) === 1) || resolvedList[0] || null;
       setCompanies(resolvedList);
       if (defaultComp) setCompany(defaultComp);
       if (emps) {
@@ -230,7 +228,6 @@ export default function App() {
     setIsAuthenticated(true);
     setCurrentTab(getFirstAllowedTab(user));
     showToast(`Welcome back, ${user?.name || user?.username || 'User'}!`, 'success');
-    triggerRefresh();
   };
 
   const handleLogout = async () => {
@@ -278,15 +275,27 @@ export default function App() {
     setIsInvoiceModalOpen(true);
   };
 
-  const handleOpenEditInvoice = (doc) => {
+  const handleOpenEditInvoice = async (doc) => {
     setEditingInvoice(doc);
     setInitialInvoiceDocType(doc.doc_type || 'invoice');
     setIsInvoiceModalOpen(true);
+    if (doc?.id && !doc.company_logo) {
+      try {
+        const fullDoc = await invoiceService.getDocumentById(doc.id);
+        if (fullDoc) setEditingInvoice(fullDoc);
+      } catch {}
+    }
   };
 
-  const handleOpenPreviewInvoice = (doc) => {
+  const handleOpenPreviewInvoice = async (doc) => {
     setPreviewingInvoice(doc);
     setIsInvoicePreviewOpen(true);
+    if (doc?.id && !doc.company_logo) {
+      try {
+        const fullDoc = await invoiceService.getDocumentById(doc.id);
+        if (fullDoc) setPreviewingInvoice(fullDoc);
+      } catch {}
+    }
   };
 
   const handleConvertQuotationInPreview = async (quotation) => {
