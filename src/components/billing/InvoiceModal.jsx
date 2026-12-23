@@ -260,6 +260,7 @@ export default function InvoiceModal({
           id: it.id || `${itemType}-${idx + 1}`,
           item_type: itemType,
           service_title: title,
+          sac_code: resolveServiceSacCode({ ...it, item_type: itemType, service_title: title }),
           is_custom: Boolean(title && !PRODUCT_PRESET_OPTIONS.includes(title)),
           qty,
           rate,
@@ -621,10 +622,21 @@ export default function InvoiceModal({
           const manual = Math.max(0, parseNum(value, 0));
           item.amount = round2(manual);
         }
-      } else if (field === 'qty' || field === 'rate') {
-        const q = Math.max(0, parseNum(field === 'qty' ? value : item.qty, 0));
-        const r = Math.max(0, parseNum(field === 'rate' ? value : item.rate, 0));
-        item.amount = round2(q * r);
+      } else {
+        if (field === 'service_title' || field === 'description') {
+          const curSac = String(item.sac_code || '').trim();
+          if (!curSac || /^9983/i.test(curSac) || /^(4820|4910)(,\s*(4820|4910))?$/.test(curSac)) {
+            const autoHsn = resolveServiceSacCode({ ...item, item_type: 'product', sac_code: '' });
+            if (autoHsn) {
+              item.sac_code = autoHsn;
+            }
+          }
+        }
+        if (field === 'qty' || field === 'rate') {
+          const q = Math.max(0, parseNum(field === 'qty' ? value : item.qty, 0));
+          const r = Math.max(0, parseNum(field === 'rate' ? value : item.rate, 0));
+          item.amount = round2(q * r);
+        }
       }
 
       updated[index] = item;
@@ -637,16 +649,25 @@ export default function InvoiceModal({
       if (i !== index) return it;
       if (selectedValue === '__custom__') {
         const wasPreset = PRODUCT_PRESET_OPTIONS.includes(it.service_title);
+        const curSac = String(it.sac_code || '').trim();
         return {
           ...it,
           is_custom: true,
-          service_title: wasPreset ? '' : (it.service_title || '')
+          service_title: wasPreset ? '' : (it.service_title || ''),
+          sac_code: wasPreset && /^(4820|4910)$/.test(curSac) ? '' : (it.sac_code || '')
         };
       }
+      const autoHsn = resolveServiceSacCode({
+        item_type: 'product',
+        service_title: selectedValue,
+        description: it.description || '',
+        sac_code: ''
+      });
       return {
         ...it,
         is_custom: false,
-        service_title: selectedValue
+        service_title: selectedValue,
+        sac_code: autoHsn || it.sac_code || ''
       };
     }));
   };
@@ -805,6 +826,7 @@ export default function InvoiceModal({
             ...cleanItem,
             item_type: itemType,
             service_title: String(it.service_title).trim(),
+            sac_code: resolveServiceSacCode({ ...it, item_type: itemType }),
             qty,
             rate,
             amount: round2(qty * rate)

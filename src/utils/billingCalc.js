@@ -26,12 +26,45 @@ export function formatCustomerNameWithMr(rawName) {
   return `MR. ${formattedWords.join(' ')}`;
 }
 
-export function resolveServiceSacCode(item) {
-  const itemType = String(item?.item_type || '').trim().toLowerCase() === 'product' ? 'product' : 'service';
+export function resolveProductHsnCode(item) {
   const currentSac = item?.sac_code !== undefined && item?.sac_code !== null && String(item.sac_code).trim() !== ''
     ? String(item.sac_code).trim()
     : '';
-  if (itemType === 'product') return currentSac;
+  const combinedText = `${item?.service_title || ''} ${item?.title || ''} ${item?.product_name || ''} ${item?.description || ''}`
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+
+  const hasDiary = /diar(?:y|ies)|dair(?:y|ies)/i.test(combinedText);
+  const hasCalendar = /cal[ae]nd(?:[ae]r?)|cal[ae]nt[ae]r/i.test(combinedText);
+
+  let autoHsn = '';
+  if (hasDiary && hasCalendar) {
+    autoHsn = '4820, 4910';
+  } else if (hasDiary) {
+    autoHsn = '4820';
+  } else if (hasCalendar) {
+    autoHsn = '4910';
+  }
+
+  if (!currentSac || /^9983/i.test(currentSac)) {
+    return autoHsn;
+  }
+  if (autoHsn === '4820, 4910' && (currentSac === '4820' || currentSac === '4910')) {
+    return autoHsn;
+  }
+  return currentSac;
+}
+
+export function resolveServiceSacCode(item) {
+  const itemType = String(item?.item_type || '').trim().toLowerCase() === 'product' ? 'product' : 'service';
+  if (itemType === 'product') {
+    return resolveProductHsnCode(item);
+  }
+
+  const currentSac = item?.sac_code !== undefined && item?.sac_code !== null && String(item.sac_code).trim() !== ''
+    ? String(item.sac_code).trim()
+    : '';
 
   const title = String(item?.service_title || item?.title || item?.product_name || '')
     .trim()
